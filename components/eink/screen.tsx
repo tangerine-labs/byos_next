@@ -27,20 +27,18 @@ export function expandComponents(node: ReactNode): ReactNode {
 	});
 }
 
-/** Root of every e-ink screen. `doubling` matches `doubleSizeForSharperText`. */
+/** Root of every e-ink screen. */
 export function Screen({
 	width,
 	height,
-	doubling = true,
 	children,
 }: {
 	width: number;
 	height: number;
-	doubling?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<PreSatori useDoubling={doubling} width={width} height={height}>
+		<PreSatori width={width} height={height}>
 			{expandComponents(children)}
 		</PreSatori>
 	);

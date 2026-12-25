@@ -1,6 +1,15 @@
+import { z } from "zod";
+import type { RecipeDefinition } from "@/lib/recipes/types";
 import { Temporal } from "@/lib/temporal";
 import { PreSatori } from "@/utils/pre-satori";
+import getData from "./getData";
 import { display6 } from "./tokens";
+
+export const paramsSchema = z.object({});
+
+export const dataSchema = z.object({
+	holidayDatesByYear: z.record(z.string(), z.array(z.string())).default({}),
+});
 
 const COPENHAGEN = "Europe/Copenhagen";
 const EMPTY_HOLIDAYS = new Set<string>();
@@ -121,7 +130,7 @@ export default function ColorCalendar({
 	const monthTitle = formatMonthYear(displayYear, displayMonth);
 
 	return (
-		<PreSatori useDoubling width={width} height={height}>
+		<PreSatori width={width} height={height}>
 			<div
 				className="flex h-full w-full flex-col"
 				style={{
@@ -216,3 +225,29 @@ export default function ColorCalendar({
 		</PreSatori>
 	);
 }
+
+export const definition: RecipeDefinition<
+	typeof paramsSchema,
+	typeof dataSchema
+> = {
+	meta: {
+		slug: "color-calendar",
+		title: "Color Calendar",
+		description:
+			"Current month calendar with Danish public holidays highlighted in red. Designed for 4:3 panels; scales to any canvas.",
+		published: true,
+		tags: ["calendar", "color", "denmark"],
+		author: { name: "BYOS", github: "" },
+		category: "calendar",
+		version: "0.1.0",
+		createdAt: "2026-05-16T00:00:00Z",
+		updatedAt: "2026-05-16T00:00:00Z",
+		renderSettings: { supersample: true, applyEdgeSnap: false },
+	},
+	paramsSchema,
+	dataSchema,
+	getData: async () => getData(),
+	Component: ({ width, height, data }) => (
+		<ColorCalendar {...data} width={width} height={height} />
+	),
+};

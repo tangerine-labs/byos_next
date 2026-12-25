@@ -26,16 +26,16 @@ const config: StorybookConfig = {
 		...config,
 		// postcss.config.mjs names its plugin as a string, which only Next accepts.
 		css: { ...config.css, postcss: { plugins: [tailwindcss()] } },
-		define: {
-			...config.define,
-			// PreSatori picks its output mode from this; stories show the browser one.
-			"process.env.REACT_RENDERER": JSON.stringify("browser"),
-		},
 		resolve: {
 			...config.resolve,
 			alias: [
 				// lib/fonts reads font files with node:fs, which has no browser version.
 				{ find: "@/lib/fonts", replacement: fromRoot(".storybook/fonts.ts") },
+				// The real module pulls in sharp and Puppeteer.
+				{
+					find: "@/lib/recipes/render/rasterize",
+					replacement: fromRoot(".storybook/rasterize.ts"),
+				},
 				{ find: /^@\//, replacement: fromRoot("") },
 			],
 		},

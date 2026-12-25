@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { parseHexColor } from "@/lib/display/color-palette";
-import {
-	applyColorDithering,
-	DitheringMethod,
-	parseHexPalette,
-} from "@/utils/image-processing";
+import { floydSteinbergQuantize } from "@/lib/render/quantize";
+import { parseHexColor } from "@/lib/trmnl/palette-colors";
 import { createPx, ink, Screen } from "..";
 
 /** Stories render at the 1600×1200 reference scale. */
@@ -23,18 +19,29 @@ export function Canvas({
 }) {
 	return (
 		<div style={{ background: ink.white, color: ink.black, width, height }}>
-			<Screen width={width} height={height} doubling={false}>
+			<Screen width={width} height={height}>
 				{children}
 			</Screen>
 		</div>
 	);
 }
 
-const palette = Object.values(ink);
+const palette = Object.values(ink).map((hex) => {
+	const { r, g, b } = parseHexColor(hex);
+	return [r, g, b];
+});
+
+function nearestInk(pixel: readonly number[]): number[] {
+	const distance = (color: number[]) =>
+		color.reduce((sum, c, i) => sum + (c - pixel[i]) ** 2, 0);
+	return palette.reduce((best, color) =>
+		distance(color) < distance(best) ? color : best,
+	);
+}
 
 /**
- * A magnified sample run through the production Floyd–Steinberg code: the
- * exact pixels sent to the panel (their printed appearance still differs).
+ * A magnified Floyd–Steinberg sample. Only images are dithered in production;
+ * flat colours snap to the nearest ink instead.
  */
 export function DitheredSample({
 	hex,
@@ -62,15 +69,11 @@ export function DitheredSample({
 			if (!line || i % side === side / 2)
 				rgb.set([over(r), over(g), over(b)], i * 3);
 		}
-		const indices = applyColorDithering(DitheringMethod.FLOYD_STEINBERG, rgb, {
-			width: side,
-			height: side,
-			palette: parseHexPalette(palette),
-		});
-		indices.forEach((index, i) => {
-			context.fillStyle = palette[index];
+		const out = floydSteinbergQuantize(rgb, side, side, 3, nearestInk);
+		for (let i = 0; i < side * side; i++) {
+			context.fillStyle = `rgb(${out.slice(i * 3, i * 3 + 3).join(",")})`;
 			context.fillRect(i % side, Math.floor(i / side), 1, 1);
-		});
+		}
 	}, [hex, opacity, line]);
 
 	return (

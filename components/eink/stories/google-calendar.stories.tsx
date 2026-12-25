@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import GoogleCalendar from "@/app/(app)/recipes/screens/google-calendar/google-calendar";
+import GoogleCalendar from "@/app/(app)/recipes/screens/google-calendar/google-calendar-view";
 import { sampleCalendar } from "./sample-data";
 
 const meta: Meta<typeof GoogleCalendar> = {

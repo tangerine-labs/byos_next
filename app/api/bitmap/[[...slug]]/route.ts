@@ -1,21 +1,26 @@
 import type { NextRequest } from "next/server";
-import { cache } from "react";
-import NotFoundScreen from "@/app/(app)/recipes/screens/not-found/not-found";
+import { getCurrentUserId } from "@/lib/auth/get-user";
 import {
-	type BitmapRenderOptions,
-	parseBitmapQueryParams,
-} from "@/lib/display/color-palette";
-import {
-	DEFAULT_IMAGE_HEIGHT,
-	DEFAULT_IMAGE_WIDTH,
-	logger,
-	renderRecipeOutputs,
-	renderRecipeToImage,
-} from "@/lib/recipes/recipe-renderer";
+	resolveDeviceProfileForRequest,
+	resolveDeviceProfileOrNull,
+} from "@/lib/device/device-profile-request";
 import {
 	parseRequestHeaders,
 	resolveUserIdFromApiKey,
-} from "../../display/utils";
+} from "@/lib/device/request-headers";
+import {
+	DEFAULT_IMAGE_HEIGHT,
+	DEFAULT_IMAGE_WIDTH,
+} from "@/lib/recipes/constants";
+import { logger } from "@/lib/recipes/logger";
+import { renderRecipeForDevice } from "@/lib/recipes/recipe-renderer";
+import { stripImageExtension } from "@/lib/render/device-image-url";
+import { renderErrorImage } from "@/lib/render/error-image";
+import {
+	parseImageRequest,
+	rejectOversizedImageArea,
+} from "@/lib/render/image-request";
+import { imageResponse } from "@/lib/render/image-response";
 
 export async function GET(
 	req: NextRequest,
@@ -24,158 +29,101 @@ export async function GET(
 	const headers = parseRequestHeaders(req);
 	try {
 		// Always await params as required by Next.js 14/15
-		const { slug = ["not-found"] } = await params;
+		const { slug = ["error"] } = await params;
 		const bitmapPath = Array.isArray(slug) ? slug.join("/") : slug;
-		// Device firmware fetches either `<screen>.bmp` or `<screen>.png`; the
-		// display route picks the extension based on the device's image format.
-		const imageFormat: "bmp" | "png" = bitmapPath.endsWith(".png")
-			? "png"
-			: "bmp";
-		const recipeSlug = bitmapPath.replace(/\.(bmp|png)$/, "");
+		const recipeSlug = stripImageExtension(bitmapPath);
 
-		// Get width, height, and grayscale from query parameters
 		const { searchParams } = new URL(req.url);
-		const widthParam = searchParams.get("width");
-		const heightParam = searchParams.get("height");
-		const bitmapRender = parseBitmapQueryParams(searchParams);
+		const imageRequest = parseImageRequest(searchParams);
+		if (imageRequest instanceof Response) return imageRequest;
 
-		const width = widthParam ? parseInt(widthParam, 10) : DEFAULT_IMAGE_WIDTH;
-		const height = heightParam
-			? parseInt(heightParam, 10)
-			: DEFAULT_IMAGE_HEIGHT;
+		logger.info(`Bitmap request for: ${bitmapPath}`);
 
-		// Validate width and height are positive numbers
-		const validWidth = width > 0 ? width : DEFAULT_IMAGE_WIDTH;
-		const validHeight = height > 0 ? height : DEFAULT_IMAGE_HEIGHT;
-
-		const colorModeLabel = bitmapRender.palette
-			? `${bitmapRender.palette.length}-color palette`
-			: `${bitmapRender.grayscale ?? 2} gray levels`;
-		logger.info(
-			`Bitmap request for: ${bitmapPath} in ${validWidth}x${validHeight} with ${colorModeLabel}`,
-		);
-
-		// Resolve the device owner so DB queries are scoped to the right user.
-		// TRMNL firmware typically does NOT send Access-Token when fetching the
-		// bitmap URL it got from /api/display — accept it as a query param too,
-		// matching the mixup bitmap route. Without this the lookup falls back to
-		// shared-only (user_id IS NULL) and user-installed recipes vanish.
-		const accessToken =
-			headers.apiKey ?? searchParams.get("access_token") ?? null;
-		const userId = accessToken
+		// Devices send an Access-Token; browser previews (an <img> fetch) send the
+		// session cookie instead, so fall back to the signed-in user — otherwise
+		// user-scoped recipes are invisible and render as "Unknown recipe".
+		// Firmware usually omits the Access-Token header when fetching the image URL
+		// it got from /api/display, so that URL carries the token as a param too.
+		const accessToken = headers.apiKey ?? searchParams.get("access_token");
+		const apiKeyOwnerId = accessToken
 			? await resolveUserIdFromApiKey(accessToken)
 			: null;
+		const userId = apiKeyOwnerId ?? (await getCurrentUserId());
 
 		// Forward cookies so browser rendering can reuse the caller's auth session.
 		const cookieHeader = req.headers.get("cookie");
+		const profile = await resolveDeviceProfileForRequest(headers, {
+			modelName: imageRequest.modelName,
+			paletteId: imageRequest.paletteId,
+		});
 
-		const recipeBuffer = await renderRecipeDeviceImage(
-			recipeSlug,
-			validWidth,
-			validHeight,
-			bitmapRender,
-			imageFormat,
-			userId,
-			cookieHeader || undefined,
-		);
-
-		if (
-			!recipeBuffer ||
-			!(recipeBuffer instanceof Buffer) ||
-			recipeBuffer.length === 0
-		) {
-			logger.warn(
-				`Failed to generate ${imageFormat} for ${recipeSlug}, returning fallback`,
-			);
-			return await renderFallback(
-				"not-found",
-				imageFormat,
-				validWidth,
-				validHeight,
-			);
+		if (recipeSlug === "error") {
+			const imageWidth = imageRequest.width ?? profile.model.width;
+			const imageHeight = imageRequest.height ?? profile.model.height;
+			const oversized = rejectOversizedImageArea(imageWidth, imageHeight);
+			if (oversized) return oversized;
+			const image = await renderErrorImage({
+				message: searchParams.get("message") ?? "Display error",
+				width: imageWidth,
+				height: imageHeight,
+				profile,
+			});
+			return imageResponse(image);
 		}
 
-		return new Response(new Uint8Array(recipeBuffer), {
-			headers: {
-				"Content-Type": imageFormat === "png" ? "image/png" : "image/bmp",
-				"Content-Length": recipeBuffer.length.toString(),
-			},
+		const imageWidth = imageRequest.width ?? profile.model.width;
+		const imageHeight = imageRequest.height ?? profile.model.height;
+		const oversized = rejectOversizedImageArea(imageWidth, imageHeight);
+		if (oversized) return oversized;
+
+		const image = await renderRecipeForDevice({
+			slug: recipeSlug,
+			profile,
+			width: imageWidth,
+			height: imageHeight,
+			userId,
+			cookies: cookieHeader || undefined,
 		});
+
+		if (!image?.buffer.length) {
+			logger.warn(`Failed to generate device image for ${recipeSlug}`);
+			const errorImage = await renderErrorImage({
+				message: `Could not render ${recipeSlug}`,
+				width: imageWidth,
+				height: imageHeight,
+				profile,
+			});
+			return imageResponse(errorImage, 500);
+		}
+
+		return imageResponse(image);
 	} catch (error) {
 		logger.error("Error generating image:", error);
-
-		// Instead of returning an error, return the NotFoundScreen as a fallback
-		return await renderFallback(
-			"not-found",
-			"bmp",
-			DEFAULT_IMAGE_WIDTH,
-			DEFAULT_IMAGE_HEIGHT,
-		);
+		const { searchParams } = new URL(req.url);
+		const imageRequest = parseImageRequest(searchParams);
+		const profile =
+			imageRequest instanceof Response
+				? null
+				: await resolveDeviceProfileOrNull(headers, {
+						modelName: imageRequest.modelName,
+						paletteId: imageRequest.paletteId,
+					});
+		const width =
+			imageRequest instanceof Response
+				? DEFAULT_IMAGE_WIDTH
+				: (imageRequest.width ?? profile?.model.width ?? DEFAULT_IMAGE_WIDTH);
+		const height =
+			imageRequest instanceof Response
+				? DEFAULT_IMAGE_HEIGHT
+				: (imageRequest.height ??
+					profile?.model.height ??
+					DEFAULT_IMAGE_HEIGHT);
+		const errorImage = await renderErrorImage({
+			message: error instanceof Error ? error.message : "Image render failed",
+			width,
+			height,
+			profile,
+		});
+		return imageResponse(errorImage, 500);
 	}
 }
-
-const renderRecipeDeviceImage = cache(
-	async (
-		recipeId: string,
-		width: number,
-		height: number,
-		renderOptions: BitmapRenderOptions,
-		format: "bmp" | "png",
-		userId: string | null = null,
-		cookies?: string,
-	) => {
-		const renders = await renderRecipeToImage({
-			slug: recipeId,
-			imageWidth: width,
-			imageHeight: height,
-			formats: [format === "png" ? "png-dithered" : "bitmap"],
-			...renderOptions,
-			userId,
-			cookies,
-		});
-		const buffer = format === "png" ? renders.pngDithered : renders.bitmap;
-		return buffer ?? Buffer.from([]);
-	},
-);
-
-const renderFallback = cache(
-	async (
-		slug: string,
-		format: "bmp" | "png",
-		width: number,
-		height: number,
-	) => {
-		try {
-			const renders = await renderRecipeOutputs({
-				slug,
-				Component: NotFoundScreen,
-				props: { slug },
-				config: null,
-				imageWidth: width,
-				imageHeight: height,
-				formats: [format === "png" ? "png-dithered" : "bitmap"],
-				grayscale: format === "png" ? 16 : 2,
-			});
-
-			const buffer = format === "png" ? renders.pngDithered : renders.bitmap;
-			if (!buffer) {
-				throw new Error(`Missing ${format} buffer for fallback`);
-			}
-
-			return new Response(new Uint8Array(buffer), {
-				headers: {
-					"Content-Type": format === "png" ? "image/png" : "image/bmp",
-					"Content-Length": buffer.length.toString(),
-				},
-			});
-		} catch (fallbackError) {
-			logger.error("Error generating fallback image:", fallbackError);
-			return new Response("Error generating image", {
-				status: 500,
-				headers: {
-					"Content-Type": "text/plain",
-				},
-			});
-		}
-	},
-);

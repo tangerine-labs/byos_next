@@ -16,8 +16,8 @@ For **one panel: the Inky Impression 13.3** (1600×1200, six inks, palette `colo
 2. **On solid green, red, blue or black, use white text.**
    *Why: all four print dark, whatever the hex suggests.*
 3. **Use only the six pure inks**, or an approved tint.
-   *Why: anything else is dithered into dots. Pale greys and thin lines can disappear completely.*
-4. **The only approved tint is 50% green, for fills. Black text on it is fine.** Nothing uses it at the moment.
+   *Why: anything else snaps to the nearest ink (or is dithered, in images). Pale greys and thin lines can disappear completely.*
+4. **The only approved tint is 50% green, for fills. Black text on it is fine.** Nothing uses it at the moment, and it currently snaps to one solid colour on devices, so check it on a panel before using it.
    *Why: half its pixels are white, so it reads as light. That is also why green can seem bright: dithered green is light, solid green is dark.*
 5. **On white, text may be black, red, blue or green. Never yellow.** Event text is always black.
    *Why: dark inks hold on white. In a dense event list, black is the most legible, so the bar carries the colour.*
@@ -50,7 +50,9 @@ For **one panel: the Inky Impression 13.3** (1600×1200, six inks, palette `colo
 
 ## What the dither does
 
-These are magnified samples from the production dithering code.
+These are magnified samples of Floyd–Steinberg dithering. In production only
+images (`<img>`) are dithered. Text, fills and lines snap to the nearest ink, so
+a tint prints as one solid colour and pale lines still disappear.
 
 <DitherEvidence />
 
@@ -67,7 +69,7 @@ In the month grid, today is solid black, days off have a 2px outline, and ordina
 ## Known limits
 
 - A 6th calendar repeats black. If that happens, try patterns, but keep them distinct from the stripes that mean "shared".
-- `calendarColors` accepts any hex. Values other than the six inks will dither.
+- `calendarColors` accepts any hex. Values other than the six inks snap to the nearest one.
 
 ## Lessons from the git history
 

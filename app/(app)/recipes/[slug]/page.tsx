@@ -1,15 +1,13 @@
 import { revalidateTag } from "next/cache";
-import { headers } from "next/headers";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { cache, Suspense, use } from "react";
 import {
 	disconnectGoogleCalendar,
 	type GoogleCalendarStatus,
 	getGoogleCalendarStatus,
 } from "@/app/actions/google-calendar";
-import { fetchRecipes } from "@/app/actions/mixup";
 import {
 	getScreenParams,
 	updateScreenParams,
@@ -23,26 +21,21 @@ import { Badge } from "@/components/ui/badge";
 import { getCurrentUserId } from "@/lib/auth/get-user";
 import { withUserScope } from "@/lib/database/scoped-db";
 import { checkDbConnection } from "@/lib/database/utils";
+import { listAllRecipes } from "@/lib/recipes/catalog";
+import {
+	DEFAULT_IMAGE_HEIGHT,
+	DEFAULT_IMAGE_WIDTH,
+} from "@/lib/recipes/constants";
 import LiquidPreview from "@/lib/recipes/liquid-preview";
 import {
 	customFieldsToParamDefinitions,
 	fetchLiquidRecipeSettings,
 	renderLiquidRecipe,
 } from "@/lib/recipes/liquid-renderer";
-import {
-	addDimensionsToProps,
-	ComponentProps,
-	DEFAULT_IMAGE_HEIGHT,
-	DEFAULT_IMAGE_WIDTH,
-	fetchRecipeComponent,
-	fetchRecipeConfig,
-	fetchRecipeProps,
-	getRendererType,
-	isBuildPhase,
-	logger,
-	RecipeConfig,
-	renderRecipeOutputs,
-} from "@/lib/recipes/recipe-renderer";
+import { getRendererType } from "@/lib/recipes/render/rasterize";
+import { resolveReactRecipe } from "@/lib/recipes/runtime/react";
+import { zodObjectToParamDefinitions } from "@/lib/recipes/zod-form";
+import { listModels, listPalettes } from "@/lib/trmnl/registry";
 
 export async function generateMetadata() {
 	return {};
@@ -142,7 +135,7 @@ function GoogleCalendarIntegration({
 
 export async function generateStaticParams() {
 	try {
-		const recipes = await fetchRecipes();
+		const recipes = await listAllRecipes();
 		if (recipes.length > 0) {
 			return recipes.map((recipe) => ({ slug: recipe.slug }));
 		}
@@ -170,242 +163,63 @@ const fetchLiquidRecipeMeta = cache(async (slug: string) => {
 
 const LiquidRenderComponent = ({
 	slug,
-	format,
-	title,
 	imageWidth,
 	imageHeight,
 	customFieldOverrides,
 	userId,
 }: {
 	slug: string;
-	format: "bitmap" | "png" | "react";
-	title: string;
 	imageWidth: number;
 	imageHeight: number;
 	customFieldOverrides?: Record<string, unknown>;
-	userId?: string | null;
+	userId?: string;
 }) => {
-	const result = use(
-		renderLiquidRecipe(slug, customFieldOverrides, userId ?? undefined),
-	);
+	const result = use(renderLiquidRecipe(slug, customFieldOverrides, userId));
 
 	if (!result) {
 		return <EmptyState>Failed to render liquid template</EmptyState>;
 	}
 
-	if (format === "react") {
-		return (
-			<ScaledToFit imageWidth={imageWidth} imageHeight={imageHeight}>
-				<LiquidPreview
-					html={result.html}
-					width={imageWidth}
-					height={imageHeight}
-				/>
-			</ScaledToFit>
-		);
-	}
-
-	const renders = use(
-		renderRecipeOutputs({
-			slug,
-			html: result.html,
-			config: null,
-			imageWidth,
-			imageHeight,
-		}),
+	return (
+		<ScaledToFit imageWidth={imageWidth} imageHeight={imageHeight}>
+			<LiquidPreview
+				html={result.html}
+				width={imageWidth}
+				height={imageHeight}
+			/>
+		</ScaledToFit>
 	);
-
-	if (format === "bitmap") {
-		if (!renders.bitmap)
-			return <EmptyState>Failed to generate bitmap</EmptyState>;
-		return (
-			<Image
-				width={imageWidth}
-				height={imageHeight}
-				src={`data:image/bmp;base64,${renders.bitmap.toString("base64")}`}
-				style={{ imageRendering: "pixelated" }}
-				alt={`${title} BMP render`}
-				className="absolute inset-0 h-full w-full object-cover"
-			/>
-		);
-	}
-
-	if (format === "png") {
-		if (!renders.png) return <EmptyState>Failed to generate PNG</EmptyState>;
-		return (
-			<Image
-				width={imageWidth}
-				height={imageHeight}
-				src={`data:image/png;base64,${renders.png.toString("base64")}`}
-				style={{ imageRendering: "pixelated" }}
-				alt={`${title} PNG render`}
-				className="absolute inset-0 h-full w-full object-cover"
-			/>
-		);
-	}
-
-	return null;
 };
-
-const renderAllFormats = cache(
-	async (
-		slug: string,
-		Component: React.ComponentType<ComponentProps>,
-		props: ComponentProps,
-		config: RecipeConfig,
-		imageWidth: number,
-		imageHeight: number,
-		userId?: string | null,
-	) => {
-		const propsWithDimensions = addDimensionsToProps(
-			props,
-			imageWidth,
-			imageHeight,
-		);
-
-		if (isBuildPhase()) {
-			logger.info(`Skipping render for ${slug} during build prerender`);
-			return {
-				bitmap: null as Buffer | null,
-				png: null as Buffer | null,
-				svg: null as string | null,
-			};
-		}
-
-		try {
-			logger.info(`🔄 Generating all formats for: ${slug}`);
-			return await renderRecipeOutputs({
-				slug,
-				Component,
-				props: propsWithDimensions,
-				config,
-				imageWidth,
-				imageHeight,
-				userId,
-			});
-		} catch (error) {
-			logger.error(`Error generating formats for ${slug}:`, error);
-			return {
-				bitmap: null as Buffer | null,
-				png: null as Buffer | null,
-				svg: null as string | null,
-			};
-		}
-	},
-);
 
 const RenderComponent = ({
 	slug,
-	format,
-	title,
 	imageWidth,
 	imageHeight,
 	userId,
 }: {
 	slug: string;
-	format: "bitmap" | "png" | "react";
-	title: string;
 	imageWidth: number;
 	imageHeight: number;
-	userId?: string | null;
+	userId?: string;
 }) => {
-	const configResult = use(fetchRecipeConfig(slug));
-	if (!configResult) return <EmptyState>Configuration not found</EmptyState>;
+	const resolved = use(resolveReactRecipe(slug, userId));
+	if (!resolved) return <EmptyState>Recipe not found</EmptyState>;
 
-	const componentResult = use(Promise.resolve(fetchRecipeComponent(slug)));
-	if (!componentResult) return <EmptyState>Component not found</EmptyState>;
+	const { definition, params, data } = resolved;
+	const Component = definition.Component;
 
-	const config = configResult;
-	const Component = componentResult;
-
-	const propsResult = use(
-		Promise.resolve(
-			fetchRecipeProps(slug, config, undefined, userId ?? undefined),
-		),
-	);
-	const propsWithDimensions = addDimensionsToProps(
-		propsResult,
-		imageWidth,
-		imageHeight,
-	);
-
-	const useDoubling = config.renderSettings?.doubleSizeForSharperText ?? false;
-
-	if (format === "react") {
-		return (
-			<ScaledToFit imageWidth={imageWidth} imageHeight={imageHeight}>
-				{useDoubling ? (
-					<div
-						style={{
-							transform: "scale(0.5)",
-							transformOrigin: "top left",
-							width: "200%",
-							height: "200%",
-						}}
-					>
-						<Component {...propsWithDimensions} />
-					</div>
-				) : (
-					<Component {...propsWithDimensions} />
-				)}
-			</ScaledToFit>
-		);
-	}
-
-	const renders = use(
-		Promise.resolve(
-			renderAllFormats(
-				slug,
-				Component,
-				propsResult,
-				config,
-				imageWidth,
-				imageHeight,
-				userId,
-			),
-		),
-	);
-
-	if (format === "bitmap") {
-		if (!renders.bitmap)
-			return <EmptyState>Failed to generate bitmap</EmptyState>;
-		return (
-			<Image
+	return (
+		<ScaledToFit imageWidth={imageWidth} imageHeight={imageHeight}>
+			<Component
 				width={imageWidth}
 				height={imageHeight}
-				src={`data:image/bmp;base64,${renders.bitmap.toString("base64")}`}
-				style={{ imageRendering: "pixelated" }}
-				alt={`${title} BMP render`}
-				className="absolute inset-0 h-full w-full object-cover"
+				params={params}
+				data={data}
 			/>
-		);
-	}
-
-	if (format === "png") {
-		if (!renders.png) return <EmptyState>Failed to generate PNG</EmptyState>;
-		return (
-			<Image
-				width={imageWidth}
-				height={imageHeight}
-				src={`data:image/png;base64,${renders.png.toString("base64")}`}
-				style={{ imageRendering: "pixelated" }}
-				alt={`${title} PNG render`}
-				className="absolute inset-0 h-full w-full object-cover"
-			/>
-		);
-	}
-
-	return null;
+		</ScaledToFit>
+	);
 };
 
-/**
- * Scales a fixed-pixel-size preview (imageWidth × imageHeight) to fit its
- * parent container using CSS container queries. The child renders at its
- * native pixel size; the wrapper measures the available width and applies
- * a proportional scale. Keeps layout crisp and handles both BMP images
- * (which already fit via object-cover) and React/iframe content that has
- * hard-coded pixel dimensions.
- */
 function ScaledToFit({
 	imageWidth,
 	imageHeight,
@@ -518,283 +332,214 @@ export default async function RecipePage({
 	params: Promise<{ slug: string }>;
 	searchParams: Promise<{ format?: string; google?: string }>;
 }) {
-	headers();
+	await connection();
 	const { slug } = await params;
 	const { format, google: googleResult } = await searchParams;
-	const config = await fetchRecipeConfig(slug);
-	const googleStatus =
-		slug === "google-calendar" ? await getGoogleCalendarStatus() : null;
 	const isPortrait = format === "portrait";
 	const imageWidth = isPortrait ? DEFAULT_IMAGE_HEIGHT : DEFAULT_IMAGE_WIDTH;
 	const imageHeight = isPortrait ? DEFAULT_IMAGE_WIDTH : DEFAULT_IMAGE_HEIGHT;
 
-	// --- Liquid recipe path ---
-	if (!config) {
-		const liquidMeta = await fetchLiquidRecipeMeta(slug);
-		if (!liquidMeta) notFound();
+	// Render as the current user so recipes can read their private data.
+	const userId = (await getCurrentUserId()) ?? undefined;
 
-		const title = liquidMeta.name;
-		const description = liquidMeta.description;
-
-		const userId = await getCurrentUserId();
-		const liquidSettings = await fetchLiquidRecipeSettings(
-			slug,
-			userId ?? undefined,
+	// React recipe path
+	const resolved = await resolveReactRecipe(slug, userId);
+	if (resolved) {
+		const { definition, params: resolvedParams, data } = resolved;
+		const meta = definition.meta;
+		const paramDefinitions = zodObjectToParamDefinitions(
+			definition.paramsSchema,
 		);
-		const customFields = liquidSettings?.custom_fields ?? [];
-		const paramDefinitions = customFieldsToParamDefinitions(customFields);
 		const hasParams = Object.keys(paramDefinitions).length > 0;
-		const storedValues = hasParams
-			? await getScreenParams(slug, paramDefinitions)
-			: {};
+		const [trmnlModels, trmnlPalettes] = await Promise.all([
+			listModels(),
+			listPalettes(),
+		]);
+		const googleStatus =
+			slug === "google-calendar" ? await getGoogleCalendarStatus() : null;
 
 		return (
 			<div className="@container">
 				<PageTemplate
 					title={
 						<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-							<h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+							<h1 className="text-2xl font-bold tracking-tight">
+								{meta.title}
+							</h1>
 							<MetaChips
-								type="liquid"
-								version={liquidMeta.version}
-								category={liquidMeta.category}
-								updatedAt={
-									liquidMeta.updated_at instanceof Date
-										? liquidMeta.updated_at.toISOString()
-										: liquidMeta.updated_at
-								}
+								type="react"
+								version={meta.version}
+								category={meta.category}
+								updatedAt={meta.updatedAt}
 							/>
 						</div>
 					}
 					subtitle={
-						description ? (
-							<p className="text-sm text-muted-foreground max-w-prose">
-								{description}
-							</p>
-						) : null
+						<>
+							{meta.description && (
+								<p className="text-sm text-muted-foreground max-w-prose">
+									{meta.description}
+								</p>
+							)}
+							{meta.renderSettings?.supersample && (
+								<p className="mt-1 text-xs text-muted-foreground max-w-prose">
+									Supersampling enabled: image renders at 2× resolution, then
+									downsamples to the selected device size.
+								</p>
+							)}
+						</>
 					}
-					left={<DeleteRecipeButton slug={slug} />}
+					left={meta.system ? null : <DeleteRecipeButton slug={slug} />}
 				>
 					<RecipePreviewStage
 						slug={slug}
 						isPortrait={isPortrait}
-						bmpNode={
-							<Suspense fallback={<LoadingState label="Rendering bitmap…" />}>
-								<LiquidRenderComponent
-									slug={slug}
-									format="bitmap"
-									title={title}
-									imageWidth={imageWidth}
-									imageHeight={imageHeight}
-									customFieldOverrides={storedValues}
-									userId={userId}
-								/>
-							</Suspense>
-						}
-						pngNode={
-							<Suspense fallback={<LoadingState label="Rendering PNG…" />}>
-								<LiquidRenderComponent
-									slug={slug}
-									format="png"
-									title={title}
-									imageWidth={imageWidth}
-									imageHeight={imageHeight}
-									customFieldOverrides={storedValues}
-									userId={userId}
-								/>
-							</Suspense>
-						}
+						trmnlModels={trmnlModels}
+						trmnlPalettes={trmnlPalettes}
+						deviceNode={<EmptyState>Device preview unavailable</EmptyState>}
 						reactNode={
 							<Suspense fallback={<LoadingState label="Rendering recipe…" />}>
-								<LiquidRenderComponent
+								<RenderComponent
 									slug={slug}
-									format="react"
-									title={title}
 									imageWidth={imageWidth}
 									imageHeight={imageHeight}
-									customFieldOverrides={storedValues}
 									userId={userId}
 								/>
 							</Suspense>
 						}
-						bmpPipeline={
+						devicePipeline={
 							<span>
-								Liquid → liquidjs → HTML → Puppeteer PNG → render-bmp →{" "}
-								<Link href={`/api/bitmap/${slug}.bmp`}>
-									/api/bitmap/{slug}.bmp
+								JSX → {getRendererType()} PNG → renderDeviceImage →{" "}
+								<Link href={`/api/bitmap/${slug}.png`}>
+									/api/bitmap/{slug}.png
 								</Link>
 							</span>
 						}
-						pngPipeline={<span>Liquid → liquidjs → HTML → Puppeteer PNG</span>}
 						reactPipeline={
-							<span>Liquid → liquidjs → HTML → browser preview</span>
+							<span>
+								/recipes/screens/{slug}/{slug}.tsx
+							</span>
 						}
 					/>
+
+					{googleStatus && (
+						<GoogleCalendarIntegration
+							status={googleStatus}
+							resultCode={googleResult}
+						/>
+					)}
 
 					{hasParams && (
 						<ScreenParamsForm
 							slug={slug}
 							paramsSchema={paramDefinitions}
-							initialValues={storedValues}
+							initialValues={resolvedParams}
 							updateAction={updateScreenParams}
 						/>
+					)}
+
+					{definition.getData && (
+						<SectionCard label="Data">
+							<RecipeProps
+								props={data}
+								slug={slug}
+								refreshAction={refreshData}
+							/>
+						</SectionCard>
 					)}
 				</PageTemplate>
 			</div>
 		);
 	}
 
-	// --- React recipe path ---
-	const screenParams = config.params
-		? await getScreenParams(slug, config.params)
+	// Liquid recipe path. Recipes installed from the catalog are scoped to the
+	// owning user, so the in-browser preview must look them up under that user
+	// rather than the shared (user_id IS NULL) set.
+	const liquidMeta = await fetchLiquidRecipeMeta(slug);
+	if (!liquidMeta) notFound();
+
+	const title = liquidMeta.name;
+	const description = liquidMeta.description;
+
+	const liquidSettings = await fetchLiquidRecipeSettings(slug, userId);
+	const customFields = liquidSettings?.custom_fields ?? [];
+	const paramDefinitions = customFieldsToParamDefinitions(customFields);
+	const hasParams = Object.keys(paramDefinitions).length > 0;
+	const storedValues = hasParams
+		? await getScreenParams(slug, paramDefinitions)
 		: {};
-	// Render the preview as the current user so recipes that fetch per-tenant
-	// data (e.g. google-calendar reading OAuth tokens) see the right scope.
-	const userId = await getCurrentUserId();
+	const [trmnlModels, trmnlPalettes] = await Promise.all([
+		listModels(),
+		listPalettes(),
+	]);
 
 	return (
 		<div className="@container">
 			<PageTemplate
 				title={
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-						<h1 className="text-2xl font-bold tracking-tight">
-							{config.title}
-						</h1>
+						<h1 className="text-2xl font-bold tracking-tight">{title}</h1>
 						<MetaChips
-							type="react"
-							version={config.version as string | number | null | undefined}
-							category={config.category as string | null | undefined}
+							type="liquid"
+							version={liquidMeta.version}
+							category={liquidMeta.category}
+							updatedAt={
+								liquidMeta.updated_at instanceof Date
+									? liquidMeta.updated_at.toISOString()
+									: liquidMeta.updated_at
+							}
 						/>
 					</div>
 				}
 				subtitle={
-					<>
-						{config.description && (
-							<p className="text-sm text-muted-foreground max-w-prose">
-								{config.description}
-							</p>
-						)}
-						{config.renderSettings?.doubleSizeForSharperText && (
-							<p className="mt-1 text-xs text-muted-foreground max-w-prose">
-								Rendering at double size for sharper text — some layouts with
-								overflow-hidden may need adjustment.
-							</p>
-						)}
-					</>
+					description ? (
+						<p className="text-sm text-muted-foreground max-w-prose">
+							{description}
+						</p>
+					) : null
 				}
 				left={<DeleteRecipeButton slug={slug} />}
 			>
 				<RecipePreviewStage
 					slug={slug}
 					isPortrait={isPortrait}
-					bmpNode={
-						<Suspense fallback={<LoadingState label="Rendering bitmap…" />}>
-							<RenderComponent
-								slug={slug}
-								format="bitmap"
-								title={config.title}
-								imageWidth={imageWidth}
-								imageHeight={imageHeight}
-								userId={userId}
-							/>
-						</Suspense>
-					}
-					pngNode={
-						<Suspense fallback={<LoadingState label="Rendering PNG…" />}>
-							<RenderComponent
-								slug={slug}
-								format="png"
-								title={config.title}
-								imageWidth={imageWidth}
-								imageHeight={imageHeight}
-								userId={userId}
-							/>
-						</Suspense>
-					}
+					trmnlModels={trmnlModels}
+					trmnlPalettes={trmnlPalettes}
+					simulateReactPreviewInIframe={false}
+					deviceNode={<EmptyState>Device preview unavailable</EmptyState>}
 					reactNode={
 						<Suspense fallback={<LoadingState label="Rendering recipe…" />}>
-							<RenderComponent
+							<LiquidRenderComponent
 								slug={slug}
-								format="react"
-								title={config.title}
 								imageWidth={imageWidth}
 								imageHeight={imageHeight}
+								customFieldOverrides={storedValues}
 								userId={userId}
 							/>
 						</Suspense>
 					}
-					bmpPipeline={
+					devicePipeline={
 						<span>
-							JSX → pre-satori → {getRendererType()} PNG → render-bmp →{" "}
-							<Link href={`/api/bitmap/${slug}.bmp`}>
-								/api/bitmap/{slug}.bmp
-							</Link>
-						</span>
-					}
-					pngPipeline={
-						<span>
-							JSX → pre-satori → {getRendererType()} PNG →{" "}
-							<Link href={`/api/bitmap/${slug}.bmp`}>
-								/api/bitmap/{slug}.bmp
+							Liquid → liquidjs → HTML → renderer PNG → renderDeviceImage →{" "}
+							<Link href={`/api/bitmap/${slug}.png`}>
+								/api/bitmap/{slug}.png
 							</Link>
 						</span>
 					}
 					reactPipeline={
-						<span>
-							/recipes/screens/{slug}/{slug}.tsx
-						</span>
+						<span>Liquid → liquidjs → HTML → browser preview</span>
 					}
 				/>
 
-				{googleStatus && (
-					<GoogleCalendarIntegration
-						status={googleStatus}
-						resultCode={googleResult}
-					/>
-				)}
-
-				{config.params && Object.keys(config.params).length > 0 && (
+				{hasParams && (
 					<ScreenParamsForm
 						slug={slug}
-						paramsSchema={config.params}
-						initialValues={screenParams}
+						paramsSchema={paramDefinitions}
+						initialValues={storedValues}
 						updateAction={updateScreenParams}
 					/>
-				)}
-
-				{config.hasDataFetch && (
-					<SectionCard label="Data">
-						<Suspense
-							fallback={
-								<div className="text-sm text-muted-foreground">
-									Loading props…
-								</div>
-							}
-						>
-							<PropsDisplay slug={slug} config={config} userId={userId} />
-						</Suspense>
-					</SectionCard>
 				)}
 			</PageTemplate>
 		</div>
 	);
 }
-
-const PropsDisplay = ({
-	slug,
-	config,
-	userId,
-}: {
-	slug: string;
-	config: RecipeConfig;
-	userId?: string | null;
-}) => {
-	const propsResult = use(
-		Promise.resolve(
-			fetchRecipeProps(slug, config, undefined, userId ?? undefined),
-		),
-	);
-	return (
-		<RecipeProps props={propsResult} slug={slug} refreshAction={refreshData} />
-	);
-};

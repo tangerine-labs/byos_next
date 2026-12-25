@@ -1,34 +1,24 @@
 "use server";
 
-import crypto from "crypto";
-import { getCurrentUserId } from "@/lib/auth/get-user";
+import { BYOS_MONO_USER_ID, getCurrentUserId } from "@/lib/auth/get-user";
 import { db } from "@/lib/database/db";
+import { mapDeviceRow } from "@/lib/database/mappers";
 import { withUserScope } from "@/lib/database/scoped-db";
 import { checkDbConnection } from "@/lib/database/utils";
-import type { Device, Log, RefreshSchedule } from "@/lib/types";
-import { generateFriendlyId } from "@/utils/helpers";
-
-/** Coerce a refresh rate to a positive int (form number-inputs yield strings). */
-const toRate = (value: unknown, fallback: number): number => {
-	const n = Math.trunc(Number(value));
-	return Number.isFinite(n) && n > 0 ? n : fallback;
-};
-
-/**
- * Ensure refresh-rate fields are stored as numbers, not strings. The schedule
- * is a JSON column and number-input form values arrive as strings, which would
- * later serialize into the /api/display response as a string and break clients
- * that expect an int.
- */
-function normalizeRefreshSchedule(schedule: RefreshSchedule): RefreshSchedule {
-	return {
-		default_refresh_rate: toRate(schedule.default_refresh_rate, 900),
-		time_ranges: (schedule.time_ranges ?? []).map((range) => ({
-			...range,
-			refresh_rate: toRate(range.refresh_rate, 3600),
-		})),
-	};
-}
+import {
+	createDefaultRefreshSchedule,
+	DEFAULT_DEVICE_SCREEN,
+	DEFAULT_DEVICE_TIMEZONE,
+	DEVICE_SLEEP_REFRESH_SECONDS,
+	normalizeRefreshSchedule,
+	serializeRefreshSchedule,
+} from "@/lib/device/defaults";
+import {
+	hashClaimCode,
+	normalizeClaimCode,
+} from "@/lib/device/pending-device-claims";
+import type { Device, Log } from "@/lib/types";
+import { generateFriendlyId, generateMockMacAddress } from "@/utils/helpers";
 
 /**
  * Fetch a single device by friendly_id
@@ -55,7 +45,7 @@ export async function fetchDeviceByFriendlyId(
 		return null;
 	}
 
-	return device as unknown as Device;
+	return mapDeviceRow(device);
 }
 
 /**
@@ -92,6 +82,7 @@ export type FetchDeviceLogsParams = {
 	page: number;
 	perPage: number;
 	search?: string;
+	type?: string;
 	friendlyId?: string;
 };
 
@@ -119,6 +110,7 @@ export async function fetchDeviceLogsWithFilters({
 	page,
 	perPage,
 	search,
+	type,
 	friendlyId,
 }: FetchDeviceLogsParams): Promise<FetchDeviceLogsResult> {
 	const { ready } = await checkDbConnection();
@@ -145,6 +137,30 @@ export async function fetchDeviceLogsWithFilters({
 	if (search) {
 		query = query.where("log_data", "ilike", `%${search}%`);
 	}
+	if (type && type !== "all") {
+		if (type === "error") {
+			query = query.where((eb) =>
+				eb.or([
+					eb("log_data", "ilike", "%error%"),
+					eb("log_data", "ilike", "%fail%"),
+				]),
+			);
+		} else if (type === "warning") {
+			query = query.where("log_data", "ilike", "%warn%");
+		} else if (type === "info") {
+			query = query.where((eb) =>
+				eb.and([
+					eb.not(
+						eb.or([
+							eb("log_data", "ilike", "%error%"),
+							eb("log_data", "ilike", "%fail%"),
+						]),
+					),
+					eb.not(eb("log_data", "ilike", "%warn%")),
+				]),
+			);
+		}
+	}
 
 	// Get paginated results
 	const logs = await query
@@ -161,6 +177,30 @@ export async function fetchDeviceLogsWithFilters({
 
 	if (search) {
 		countQuery = countQuery.where("log_data", "ilike", `%${search}%`);
+	}
+	if (type && type !== "all") {
+		if (type === "error") {
+			countQuery = countQuery.where((eb) =>
+				eb.or([
+					eb("log_data", "ilike", "%error%"),
+					eb("log_data", "ilike", "%fail%"),
+				]),
+			);
+		} else if (type === "warning") {
+			countQuery = countQuery.where("log_data", "ilike", "%warn%");
+		} else if (type === "info") {
+			countQuery = countQuery.where((eb) =>
+				eb.and([
+					eb.not(
+						eb.or([
+							eb("log_data", "ilike", "%error%"),
+							eb("log_data", "ilike", "%fail%"),
+						]),
+					),
+					eb.not(eb("log_data", "ilike", "%warn%")),
+				]),
+			);
+		}
 	}
 
 	const countResult = await countQuery.executeTakeFirst();
@@ -242,9 +282,11 @@ export async function updateDevice(
 		updateData.screen_height = device.screen_height;
 	if (device.screen_orientation !== undefined)
 		updateData.screen_orientation = device.screen_orientation;
-	if (device.grayscale !== undefined) updateData.grayscale = device.grayscale;
+	if (device.model !== undefined) updateData.model = device.model || null;
 	if (device.palette_id !== undefined)
-		updateData.palette_id = device.palette_id;
+		updateData.palette_id = device.palette_id || null;
+	if (device.temperature_profile !== undefined)
+		updateData.temperature_profile = device.temperature_profile;
 
 	updateData.updated_at = new Date().toISOString();
 
@@ -315,17 +357,7 @@ export async function addUserDevice(input: {
 		}
 
 		// Generate a placeholder MAC from the API key (will be replaced on /api/setup)
-		const hash = crypto.createHash("sha256").update(apiKey).digest("hex");
-		const mockMac = [
-			hash.slice(0, 2),
-			hash.slice(2, 4),
-			hash.slice(4, 6),
-			hash.slice(6, 8),
-			hash.slice(8, 10),
-			hash.slice(10, 12),
-		]
-			.join(":")
-			.toUpperCase();
+		const mockMac = generateMockMacAddress(apiKey);
 
 		const timestamp = new Date().toISOString().replace(/[-:Z]/g, "");
 		const friendlyId = generateFriendlyId(mockMac, timestamp);
@@ -340,21 +372,14 @@ export async function addUserDevice(input: {
 					friendly_id: friendlyId,
 					api_key: apiKey,
 					user_id: userId,
-					refresh_schedule: JSON.stringify({
-						default_refresh_rate: 60,
-						time_ranges: [
-							{
-								start_time: "00:00",
-								end_time: "07:00",
-								refresh_rate: 3600,
-							},
-						],
-					}),
+					refresh_schedule: serializeRefreshSchedule(
+						createDefaultRefreshSchedule(),
+					),
 					last_update_time: new Date().toISOString(),
 					next_expected_update: new Date(
-						Date.now() + 3600 * 1000,
+						Date.now() + DEVICE_SLEEP_REFRESH_SECONDS * 1000,
 					).toISOString(),
-					timezone: "Europe/London",
+					timezone: DEFAULT_DEVICE_TIMEZONE,
 				})
 				.execute(),
 		);
@@ -362,6 +387,120 @@ export async function addUserDevice(input: {
 		return { success: true, apiKey, friendlyId };
 	} catch (error) {
 		console.error("Error adding device:", error);
+		return {
+			success: false,
+			error: error instanceof Error ? error.message : String(error),
+		};
+	}
+}
+
+/**
+ * Claim a device that is showing a claim code on its /api/display screen.
+ */
+export async function claimDeviceByCode(input: {
+	claimCode: string;
+	name?: string;
+}): Promise<{
+	success: boolean;
+	friendlyId?: string;
+	error?: string;
+}> {
+	const { ready } = await checkDbConnection();
+	if (!ready) {
+		return { success: false, error: "Database not available" };
+	}
+
+	const userId = await getCurrentUserId();
+	if (!userId) {
+		return { success: false, error: "You must be signed in to claim a device" };
+	}
+
+	const normalizedClaimCode = normalizeClaimCode(input.claimCode);
+	if (normalizedClaimCode.length !== 8) {
+		return {
+			success: false,
+			error: "Claim code must be 8 characters",
+		};
+	}
+
+	try {
+		const claimHash = hashClaimCode(normalizedClaimCode);
+		const claimed = await db.transaction().execute(async (trx) => {
+			const pendingClaim = await trx
+				.deleteFrom("pending_device_claims")
+				.where("claim_hash", "=", claimHash)
+				.returningAll()
+				.executeTakeFirst();
+
+			if (!pendingClaim) {
+				throw new Error("Claim code was not found or has expired");
+			}
+
+			const existingDevice = await trx
+				.selectFrom("devices")
+				.selectAll()
+				.where("api_key", "=", pendingClaim.api_key)
+				.executeTakeFirst();
+
+			if (
+				existingDevice?.user_id &&
+				existingDevice.user_id !== userId &&
+				existingDevice.user_id !== BYOS_MONO_USER_ID
+			) {
+				throw new Error("This device has already been claimed");
+			}
+
+			const now = new Date();
+			const deviceName = input.name?.trim();
+			const macAddress =
+				pendingClaim.mac_address ??
+				generateMockMacAddress(pendingClaim.api_key);
+			const timestamp = now.toISOString().replace(/[-:Z]/g, "");
+
+			if (existingDevice) {
+				const friendlyId = existingDevice.friendly_id;
+				await trx
+					.updateTable("devices")
+					.set({
+						user_id: userId,
+						mac_address: macAddress,
+						name: deviceName || existingDevice.name,
+						screen: existingDevice.screen ?? DEFAULT_DEVICE_SCREEN,
+						model: pendingClaim.model ?? existingDevice.model,
+						updated_at: now.toISOString(),
+					})
+					.where("id", "=", existingDevice.id)
+					.execute();
+				return { friendlyId };
+			}
+
+			const friendlyId = generateFriendlyId(macAddress, timestamp);
+			await trx
+				.insertInto("devices")
+				.values({
+					mac_address: macAddress,
+					name: deviceName || `TRMNL Device ${friendlyId}`,
+					friendly_id: friendlyId,
+					api_key: pendingClaim.api_key,
+					user_id: userId,
+					refresh_schedule: serializeRefreshSchedule(
+						createDefaultRefreshSchedule(),
+					),
+					last_update_time: now.toISOString(),
+					next_expected_update: new Date(
+						now.getTime() + DEVICE_SLEEP_REFRESH_SECONDS * 1000,
+					).toISOString(),
+					timezone: DEFAULT_DEVICE_TIMEZONE,
+					screen: DEFAULT_DEVICE_SCREEN,
+					model: pendingClaim.model,
+				})
+				.execute();
+			return { friendlyId };
+		});
+
+		return { success: true, friendlyId: claimed.friendlyId };
+	} catch (error) {
+		console.error("Error claiming device:", error);
 		return {
 			success: false,
 			error: error instanceof Error ? error.message : String(error),

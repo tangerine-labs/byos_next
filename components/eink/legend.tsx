@@ -30,13 +30,10 @@ export function Legend({
 						}}
 					/>
 					<span
-						className="font-inter leading-tight"
+						className="font-inter leading-tight line-clamp-2"
 						style={{
 							fontSize: px(fontSize.legend),
 							color: color.text,
-							display: "-webkit-box",
-							WebkitLineClamp: 2,
-							WebkitBoxOrient: "vertical",
 							overflow: "hidden",
 						}}
 					>

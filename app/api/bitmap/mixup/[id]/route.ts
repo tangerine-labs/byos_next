@@ -1,88 +1,127 @@
 import type { NextRequest } from "next/server";
 import sharp from "sharp";
-import { db } from "@/lib/database/db";
-import { withExplicitUserScope } from "@/lib/database/scoped-db";
-import { checkDbConnection } from "@/lib/database/utils";
+import { getCurrentUserId } from "@/lib/auth/get-user";
 import {
-	type BitmapRenderOptions,
-	parseBitmapQueryParams,
-} from "@/lib/display/color-palette";
+	withDeviceApiKey,
+	withExplicitUserScope,
+} from "@/lib/database/scoped-db";
+import { checkDbConnection } from "@/lib/database/utils";
+import { resolveDeviceProfileForRequest } from "@/lib/device/device-profile-request";
+import { parseRequestHeaders } from "@/lib/device/request-headers";
 import { getLayoutById, type LayoutSlot } from "@/lib/mixup/constants";
 import {
 	DEFAULT_IMAGE_HEIGHT,
 	DEFAULT_IMAGE_WIDTH,
-	logger,
-	renderRecipeToImage,
-} from "@/lib/recipes/recipe-renderer";
-import { DitheringMethod, renderBmp, renderPng } from "@/utils/render-bmp";
+} from "@/lib/recipes/constants";
+import { logger } from "@/lib/recipes/logger";
+import { renderRecipeToImage } from "@/lib/recipes/recipe-renderer";
+import { renderDeviceImage } from "@/lib/render/device-image";
+import { stripImageExtension } from "@/lib/render/device-image-url";
+import { renderErrorImage } from "@/lib/render/error-image";
+import { parseImageRequest } from "@/lib/render/image-request";
+import { imageResponse } from "@/lib/render/image-response";
+import type { DeviceProfile } from "@/lib/trmnl/device-profile";
 
 export async function GET(
 	req: NextRequest,
 	{ params }: { params: Promise<{ id: string }> },
 ) {
+	const headers = parseRequestHeaders(req);
 	try {
 		const { id } = await params;
-		const imageFormat: "bmp" | "png" = id.endsWith(".png") ? "png" : "bmp";
-		const mixupId = id.replace(/\.(bmp|png)$/, "");
+		const mixupId = stripImageExtension(id);
 
-		// Get width, height, and grayscale from query parameters
 		const { searchParams } = new URL(req.url);
-		const widthParam = searchParams.get("width");
-		const heightParam = searchParams.get("height");
-		const bitmapRender = parseBitmapQueryParams(searchParams);
+		const imageRequest = parseImageRequest(searchParams, {
+			width: DEFAULT_IMAGE_WIDTH,
+			height: DEFAULT_IMAGE_HEIGHT,
+		});
+		if (imageRequest instanceof Response) return imageRequest;
 		const accessToken =
 			searchParams.get("access_token") ?? req.headers.get("Access-Token");
+		const profileHeaders = { ...headers, apiKey: accessToken };
+		const width = imageRequest.width ?? DEFAULT_IMAGE_WIDTH;
+		const height = imageRequest.height ?? DEFAULT_IMAGE_HEIGHT;
+		const cookieHeader = req.headers.get("cookie");
 
-		const width = widthParam ? parseInt(widthParam, 10) : DEFAULT_IMAGE_WIDTH;
-		const height = heightParam
-			? parseInt(heightParam, 10)
-			: DEFAULT_IMAGE_HEIGHT;
 		const { ready } = await checkDbConnection();
 		if (!ready) {
 			logger.error("Database not available for mixup rendering");
-			return new Response("Database not available", { status: 503 });
+			const image = await renderErrorImage({
+				message: "Database not available",
+				width,
+				height,
+			});
+			return imageResponse(image, 503);
 		}
 
-		if (!accessToken) {
-			return new Response("Access token is required", { status: 401 });
+		// Two auth paths:
+		//  1. Device callback — `access_token` query param or `Access-Token` header
+		//     matches a device whose `mixup_id` is this one.
+		//  2. Browser/admin — signed-in user owns the mixup. Used by the UI
+		//     (mixup-list, device-view, device-edit-form) which can't add an
+		//     access_token to <img> srcs.
+		let userId: string | null = null;
+
+		if (accessToken) {
+			const device = await withDeviceApiKey(accessToken, (scopedDb) =>
+				scopedDb
+					.selectFrom("devices")
+					.select(["user_id", "mixup_id", "model", "palette_id"])
+					.where("api_key", "=", accessToken)
+					.executeTakeFirst(),
+			);
+
+			if (!device || device.mixup_id !== mixupId || !device.user_id) {
+				return new Response("Mixup not found", { status: 404 });
+			}
+			userId = device.user_id;
+		} else {
+			const sessionUserId = await getCurrentUserId();
+			if (!sessionUserId) {
+				return new Response("Access token is required", { status: 401 });
+			}
+			const owned = await withExplicitUserScope(sessionUserId, (scopedDb) =>
+				scopedDb
+					.selectFrom("mixups")
+					.select("id")
+					.where("id", "=", mixupId)
+					.executeTakeFirst(),
+			);
+			if (!owned) {
+				return new Response("Mixup not found", { status: 404 });
+			}
+			userId = sessionUserId;
 		}
 
-		const device = await db
-			.selectFrom("devices")
-			.select(["user_id", "mixup_id"])
-			.where("api_key", "=", accessToken)
-			.executeTakeFirst();
-
-		if (!device || device.mixup_id !== mixupId || !device.user_id) {
-			return new Response("Mixup not found", { status: 404 });
-		}
+		const profile = await resolveDeviceProfileForRequest(profileHeaders, {
+			modelName: imageRequest.modelName,
+			paletteId: imageRequest.paletteId,
+		});
 
 		// Fetch mixup and its slots (join with recipes to get slug)
-		const [mixup, slots] = await withExplicitUserScope(
-			device.user_id,
-			(scopedDb) =>
-				Promise.all([
-					scopedDb
-						.selectFrom("mixups")
-						.selectAll()
-						.where("id", "=", mixupId)
-						.executeTakeFirst(),
-					scopedDb
-						.selectFrom("mixup_slots")
-						.leftJoin("recipes", "recipes.id", "mixup_slots.recipe_id")
-						.select([
-							"mixup_slots.id",
-							"mixup_slots.mixup_id",
-							"mixup_slots.slot_id",
-							"mixup_slots.recipe_slug",
-							"mixup_slots.recipe_id",
-							"mixup_slots.order_index",
-							"recipes.slug as resolved_slug",
-						])
-						.where("mixup_slots.mixup_id", "=", mixupId)
-						.orderBy("mixup_slots.order_index", "asc")
-						.execute(),
-				]),
+		const [mixup, slots] = await withExplicitUserScope(userId, (scopedDb) =>
+			Promise.all([
+				scopedDb
+					.selectFrom("mixups")
+					.selectAll()
+					.where("id", "=", mixupId)
+					.executeTakeFirst(),
+				scopedDb
+					.selectFrom("mixup_slots")
+					.leftJoin("recipes", "recipes.id", "mixup_slots.recipe_id")
+					.select([
+						"mixup_slots.id",
+						"mixup_slots.mixup_id",
+						"mixup_slots.slot_id",
+						"mixup_slots.recipe_id",
+						"mixup_slots.order_index",
+						"recipes.slug as resolved_slug",
+					])
+					.where("mixup_slots.mixup_id", "=", mixupId)
+					.orderBy("mixup_slots.order_index", "asc")
+					.execute(),
+			]),
 		);
 
 		if (!mixup) {
@@ -99,33 +138,32 @@ export async function GET(
 		// Build slot assignments map, preferring the normalized recipe_id relation.
 		const assignments: Record<string, string | null> = {};
 		for (const slot of slots) {
-			assignments[slot.slot_id] = slot.resolved_slug ?? slot.recipe_slug;
+			assignments[slot.slot_id] = slot.resolved_slug ?? null;
 		}
 
 		logger.info(
 			`Rendering mixup ${mixupId} with layout ${mixup.layout_id} and ${slots.length} slots`,
 		);
 
-		// Render the mixup composite
-		const compositeBuffer = await renderMixupComposite(
+		const compositedPng = await renderMixupCompositePng(
 			layout.slots,
 			assignments,
 			width,
 			height,
-			bitmapRender,
-			device.user_id,
-			imageFormat,
+			profile,
+			userId,
+			cookieHeader || undefined,
 		);
+		const image = await renderDeviceImage({ png: compositedPng, profile });
 
-		return new Response(new Uint8Array(compositeBuffer), {
-			headers: {
-				"Content-Type": imageFormat === "png" ? "image/png" : "image/bmp",
-				"Content-Length": compositeBuffer.length.toString(),
-			},
-		});
+		return imageResponse(image);
 	} catch (error) {
 		logger.error("Error generating mixup image:", error);
-		return new Response("Error generating image", { status: 500 });
+		const image = await renderErrorImage({
+			message:
+				error instanceof Error ? error.message : "Error generating image",
+		});
+		return imageResponse(image, 500);
 	}
 }
 
@@ -135,15 +173,18 @@ export async function GET(
 async function renderSlot(
 	slot: LayoutSlot,
 	recipeSlug: string,
+	profile: DeviceProfile,
 	userId: string,
+	cookies?: string,
 ): Promise<Buffer | null> {
 	try {
 		const renders = await renderRecipeToImage({
 			slug: recipeSlug,
 			imageWidth: slot.width,
 			imageHeight: slot.height,
-			formats: ["png"],
+			deviceProfile: profile,
 			userId,
+			cookies,
 		});
 		return renders.png;
 	} catch (error) {
@@ -156,16 +197,16 @@ async function renderSlot(
 }
 
 /**
- * Render all slots and composite them into a final bitmap
+ * Render all slots and composite them into a final PNG
  */
-async function renderMixupComposite(
+async function renderMixupCompositePng(
 	slots: LayoutSlot[],
 	assignments: Record<string, string | null>,
 	width: number,
 	height: number,
-	renderOptions: BitmapRenderOptions,
+	profile: DeviceProfile,
 	userId: string,
-	format: "bmp" | "png" = "bmp",
+	cookies?: string,
 ): Promise<Buffer> {
 	// Render all slots in parallel
 	const slotRenders = await Promise.all(
@@ -175,7 +216,13 @@ async function renderMixupComposite(
 				return { slot, buffer: null };
 			}
 
-			const buffer = await renderSlot(slot, recipeSlug, userId);
+			const buffer = await renderSlot(
+				slot,
+				recipeSlug,
+				profile,
+				userId,
+				cookies,
+			);
 			return { slot, buffer };
 		}),
 	);
@@ -215,18 +262,5 @@ async function renderMixupComposite(
 		.png()
 		.toBuffer();
 
-	// Convert to the device's image format with dithering
-	const ditherOptions = {
-		ditheringMethod: DitheringMethod.ATKINSON,
-		width,
-		height,
-		applyEdgeSnap: !renderOptions.palette,
-		...(renderOptions.palette
-			? { palette: renderOptions.palette }
-			: { grayscale: renderOptions.grayscale ?? 2 }),
-	};
-
-	return format === "png"
-		? renderPng(compositedPng, ditherOptions)
-		: renderBmp(compositedPng, ditherOptions);
+	return compositedPng;
 }

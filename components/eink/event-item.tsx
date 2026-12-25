@@ -47,14 +47,11 @@ export function EventItem({
 					{time}
 				</span>
 				<span
-					className="font-inter leading-tight"
+					className="font-inter leading-tight line-clamp-3"
 					style={{
 						fontSize: px(fontSize.eventTitle),
 						color: color.text,
 						marginTop: px(space.hair),
-						display: "-webkit-box",
-						WebkitLineClamp: 3,
-						WebkitBoxOrient: "vertical",
 						overflow: "hidden",
 					}}
 				>

@@ -7,6 +7,9 @@ const serverExternalPackages = [
 	"@sparticuz/chromium-min",
 	"date-holidays",
 	"date-holidays-parser",
+	"qrcode-generator",
+	"ical-expander",
+	"ical.js",
 ];
 
 const browserTracingIncludes: string[] = [];

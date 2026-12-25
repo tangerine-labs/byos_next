@@ -8,3 +8,11 @@ allowBuilds:
   msw: true
   sharp: true
   unrs-resolver: true
+
+onlyBuiltDependencies:
+  - "@biomejs/biome"
+  - "@tailwindcss/oxide"
+  - esbuild
+  - msw
+  - sharp
+  - unrs-resolver

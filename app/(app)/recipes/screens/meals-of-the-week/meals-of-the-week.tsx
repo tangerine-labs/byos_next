@@ -1,4 +1,21 @@
-import type { Weekday } from "./getData";
+import { z } from "zod";
+import type { RecipeDefinition } from "@/lib/recipes/types";
+import getData, { type Weekday } from "./getData";
+
+export const paramsSchema = z.object({});
+
+export const dataSchema = z.object({
+	weekdays: z
+		.array(
+			z.object({
+				day: z.string(),
+				snack: z.string(),
+				lunch: z.string(),
+				dinner: z.string(),
+			}),
+		)
+		.default([]),
+});
 
 const ICON_BASE = "https://tangerine-labs.com/week-dinners/lucide-icons";
 
@@ -128,3 +145,28 @@ export default function MealsOfTheWeek({
 		</>
 	);
 }
+
+export const definition: RecipeDefinition<
+	typeof paramsSchema,
+	typeof dataSchema
+> = {
+	meta: {
+		slug: "meals-of-the-week",
+		title: "Meals of the week",
+		description:
+			"Weekly weekday meal schedule (snack, lunch, dinner). Data refreshes every 15 minutes. Requires REACT_RENDERER=browser and the Chrome sidecar for TRMNL Framework styling.",
+		published: true,
+		tags: ["food", "schedule", "live-data"],
+		author: { name: "BYOS", github: "" },
+		category: "food",
+		version: "0.1.0",
+		createdAt: "2026-05-31T00:00:00Z",
+		updatedAt: "2026-05-31T00:00:00Z",
+	},
+	paramsSchema,
+	dataSchema,
+	getData: async () => getData(),
+	Component: ({ width, height, data }) => (
+		<MealsOfTheWeek {...data} width={width} height={height} />
+	),
+};

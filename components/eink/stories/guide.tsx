@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { type Ink, ink, inkTone, isReadable, tint } from "..";
 import { DitheredSample } from "./story-helpers";
 
@@ -62,14 +62,18 @@ export function InkTones() {
 
 /** Every text/background pair, judged by `isReadable`. */
 export function PairingMatrix() {
-	const cell = { border: "1px solid #999", padding: 8, textAlign: "center" };
+	const cell: CSSProperties = {
+		border: "1px solid #999",
+		padding: 8,
+		textAlign: "center",
+	};
 	return (
 		<table style={{ borderCollapse: "collapse", font: "14px inter" }}>
 			<thead>
 				<tr>
-					<th style={cell as object}>background ↓ / text →</th>
+					<th style={cell}>background ↓ / text →</th>
 					{inks.map((text) => (
-						<th key={text} style={cell as object}>
+						<th key={text} style={cell}>
 							{text}
 						</th>
 					))}
@@ -78,13 +82,13 @@ export function PairingMatrix() {
 			<tbody>
 				{inks.map((background) => (
 					<tr key={background}>
-						<th style={cell as object}>{background}</th>
+						<th style={cell}>{background}</th>
 						{inks.map((text) =>
 							isReadable(text, background) ? (
 								<td
 									key={text}
 									style={{
-										...(cell as object),
+										...cell,
 										background: ink[background],
 										color: ink[text],
 										fontWeight: 700,
@@ -96,7 +100,7 @@ export function PairingMatrix() {
 								<td
 									key={text}
 									style={{
-										...(cell as object),
+										...cell,
 										background: "#fff",
 										color: "#666",
 									}}
