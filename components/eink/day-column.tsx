@@ -1,26 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
 import { color, fontSize, type Px, space, stroke } from "./tokens";
 
-export type DayFlags = {
-	isToday: boolean;
-	isHoliday: boolean;
-	isWeekend: boolean;
-	isVacation: boolean;
-};
-
-// Shared by header and body so their contents line up.
+// Shared by header and body so their contents line up. Columns are separated by
+// whitespace only; the extra thin stroke keeps the original text position.
 function columnStyle(px: Px): CSSProperties {
 	return {
-		borderLeft: `${px(stroke.thin)}px solid ${color.columnRule}`,
-		paddingLeft: px(space.sm),
+		paddingLeft: px(space.sm) + px(stroke.thin),
 		paddingRight: px(space.xs),
 	};
-}
-
-function dayTypeColor(day: DayFlags, plain: string): string {
-	if (day.isHoliday) return color.holiday;
-	if (day.isVacation || day.isWeekend) return color.dayOff;
-	return plain;
 }
 
 /** Height of a regular DayHeader, for aligning content beside the week view. */
@@ -34,27 +21,23 @@ export function dayHeaderHeight(px: Px): number {
 	);
 }
 
-/**
- * Weekday + date. The underline carries the day type and the text stays black.
- * Today inverts to a black block. Known deviation: on that block the day type
- * colours the text, and red and green are unreadable on black.
- */
+/** Weekday + date, underlined. Today inverts to white on a black block. */
 export function DayHeader({
 	weekday,
 	dayNumber,
-	day,
+	isToday = false,
 	px,
 }: {
 	weekday: string;
 	dayNumber: number;
-	day: DayFlags;
+	isToday?: boolean;
 	px: Px;
 }) {
-	const textColor = day.isToday ? dayTypeColor(day, color.onToday) : color.text;
-	const headerStyle: CSSProperties = day.isToday
+	const textColor = isToday ? color.onToday : color.text;
+	const headerStyle: CSSProperties = isToday
 		? { backgroundColor: color.today, padding: px(space.sm) }
 		: {
-				borderBottom: `${px(stroke.regular)}px solid ${dayTypeColor(day, color.rule)}`,
+				borderBottom: `${px(stroke.regular)}px solid ${color.rule}`,
 				paddingBottom: px(space.xs),
 			};
 	return (
@@ -71,7 +54,7 @@ export function DayHeader({
 					style={{
 						fontSize: px(fontSize.dayNumber),
 						color: textColor,
-						fontWeight: day.isToday ? 700 : 400,
+						fontWeight: isToday ? 700 : 400,
 					}}
 				>
 					{dayNumber}

@@ -52,6 +52,7 @@ export const sampleCalendar: GoogleCalendarData = {
 								startLabel: "",
 								startEpoch: 0,
 								colors: [ink.red],
+								isHoliday: true,
 							},
 						]
 					: []),
@@ -63,6 +64,7 @@ export const sampleCalendar: GoogleCalendarData = {
 								startLabel: "06.30",
 								startEpoch: 1,
 								colors: [ink.black],
+								isHoliday: false,
 							},
 						]
 					: []),
@@ -74,6 +76,7 @@ export const sampleCalendar: GoogleCalendarData = {
 								startLabel: "18.00",
 								startEpoch: 2,
 								colors: [ink.black, ink.blue],
+								isHoliday: false,
 							},
 						]
 					: []),
@@ -91,6 +94,15 @@ export const sampleCalendar: GoogleCalendarData = {
 			continuesAfter: false,
 		},
 		{
+			title: "Lejrtur",
+			colors: [ink.green],
+			startIndex: 2,
+			span: 2,
+			row: 0,
+			continuesBefore: false,
+			continuesAfter: false,
+		},
+		{
 			title: "Festival",
 			colors: [ink.yellow],
 			startIndex: 4,
@@ -103,9 +115,10 @@ export const sampleCalendar: GoogleCalendarData = {
 	weekNumber: 23,
 	showWeekNumbers: true,
 	calendars: [
-		{ name: "Danske helligdage", color: ink.red },
 		{ name: "Bjørn", color: ink.black },
 		{ name: "Irena", color: ink.blue },
+		{ name: "Danske helligdage", color: ink.red },
+		{ name: "Spejder", color: ink.green },
 		{ name: "Familie", color: ink.yellow },
 	],
 };

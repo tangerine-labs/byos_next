@@ -12,7 +12,10 @@ export type MonthGridCell = {
 /** `filled` = the current month; `dotted` = a secondary, outline-only month. */
 export type MonthVariant = "filled" | "dotted";
 
-/** Precedence: today > holiday > weekend/vacation > plain day. */
+/**
+ * Day types are shown without colour: today is solid black, and weekends,
+ * vacation and holidays get a heavier outline than ordinary days.
+ */
 export function MonthCell({
 	cell,
 	variant = "filled",
@@ -22,50 +25,25 @@ export function MonthCell({
 	variant?: MonthVariant;
 	px: Px;
 }) {
-	const side = px(size.monthCell);
-	const isDayOff = cell.isVacation || cell.isWeekend;
+	const base: CSSProperties = {
+		width: px(size.monthCell),
+		height: px(size.monthCell),
+		boxSizing: "border-box",
+	};
+	if (!cell.inMonth) return <div style={base} />;
+	if (cell.isToday)
+		return <div style={{ ...base, backgroundColor: color.today }} />;
 
-	if (variant === "dotted") {
-		const base: CSSProperties = {
-			width: side,
-			height: side,
-			boxSizing: "border-box",
-		};
-		if (!cell.inMonth) return <div style={base} />;
-		if (cell.isToday)
-			return <div style={{ ...base, backgroundColor: color.today }} />;
-		const dot = cell.isHoliday
-			? color.holiday
-			: isDayOff
-				? color.dayOff
-				: color.rule;
-		return (
-			<div
-				style={{ ...base, border: `${px(stroke.regular)}px dotted ${dot}` }}
-			/>
-		);
-	}
-
-	let fill: string = color.surface;
-	let isPlain = false;
-	if (cell.inMonth) {
-		if (cell.isToday) fill = color.today;
-		else if (cell.isHoliday) fill = color.holiday;
-		else if (isDayOff) fill = color.dayOffFill;
-		else isPlain = true;
-	}
+	// Floors keep both outlines visible, and different, on small panels.
+	const thin = Math.max(1, px(stroke.thin));
+	const heavy = Math.max(thin + 1, px(stroke.regular));
+	const isDayOff = cell.isHoliday || cell.isVacation || cell.isWeekend;
+	const line = variant === "dotted" ? "dotted" : "solid";
 	return (
 		<div
 			style={{
-				width: side,
-				height: side,
-				backgroundColor: fill,
-				// White on white needs an outline. Floor at 1 real pixel so it
-				// survives down-scaling (px(1) rounds to 0 below 0.5×).
-				border: isPlain
-					? `${Math.max(1, px(stroke.thin))}px solid ${color.rule}`
-					: undefined,
-				boxSizing: "border-box",
+				...base,
+				border: `${isDayOff ? heavy : thin}px ${line} ${color.rule}`,
 			}}
 		/>
 	);

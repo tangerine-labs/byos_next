@@ -1,10 +1,5 @@
 import { unstable_cache } from "next/cache";
-import {
-	calendarColor,
-	calendarCycle,
-	color,
-	ink,
-} from "@/components/eink/tokens";
+import { calendarColor, calendarCycle, ink } from "@/components/eink/tokens";
 import {
 	type GoogleEvent,
 	getValidAccessToken,
@@ -27,8 +22,9 @@ export const dynamic = "force-dynamic";
 const TZ = "Europe/Copenhagen";
 const LOCALE = "da-DK";
 
-// Calendars whose name matches this are always drawn red (and skip the colour
-// cycle), e.g. "Holidays in Denmark", "Danske helligdage", "Svenska helgdagar".
+// Calendars whose name matches this hold public holidays. Holidays on the same
+// day (e.g. Danish and Swedish) collapse into one entry. Examples:
+// "Holidays in Denmark", "Danske helligdage", "Svenska helgdagar".
 const HOLIDAY_CALENDAR_RE = /holidays|helgdag|helligdag/i;
 
 const NAMED_COLORS: Record<string, string> = ink;
@@ -51,22 +47,19 @@ function parseCalendarColors(json: string): ColorRule[] {
 	}
 }
 
-// Legend grouping order: red (holidays) first, then the accent cycle order.
-// Custom hex colours fall after these, ranked by first appearance.
-const LEGEND_COLOR_ORDER = [color.holiday, ...calendarCycle] as const;
-
 /**
  * Group legend entries by colour so all calendars sharing a colour sit together
- * (all red after each other, etc.). Stable within each colour group.
+ * (all red after each other, etc.), in cycle order with custom hex colours last.
+ * Stable within each colour group.
  */
 function groupLegendByColor(
 	legend: CalendarLegendEntry[],
 ): CalendarLegendEntry[] {
 	const rank = new Map<string, number>();
-	LEGEND_COLOR_ORDER.forEach((c, i) => {
+	calendarCycle.forEach((c, i) => {
 		rank.set(c, i);
 	});
-	let next = LEGEND_COLOR_ORDER.length;
+	let next = calendarCycle.length;
 	for (const e of legend) {
 		if (!rank.has(e.color)) rank.set(e.color, next++);
 	}
@@ -79,13 +72,12 @@ function groupLegendByColor(
 		.map(({ e }) => e);
 }
 
-/** Holiday → always red; else a configured colour; else the next cycle colour. */
+/** A configured colour, else the next cycle colour. */
 function resolveCalendarColor(
 	name: string,
 	rules: ColorRule[],
 	nextCycle: () => string,
 ): string {
-	if (HOLIDAY_CALENDAR_RE.test(name)) return color.holiday;
 	const lower = name.toLowerCase();
 	for (const rule of rules) {
 		if (rule.match && lower.includes(rule.match)) return rule.color;
@@ -98,7 +90,7 @@ function resolveCalendarColor(
  *  1. Merge overlapping events (same title + start across calendars) into a
  *     single entry whose `colors` carry up to two of the calendars' colours
  *     (rendered as a striped pattern; a 3rd overlapping colour is dropped).
- *  2. Collapse holiday (solid-red) all-day events into one merged entry.
+ *  2. Collapse all-day events from holiday calendars into one merged entry.
  *  3. Sort all-day-first, then by start time.
  */
 function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
@@ -117,11 +109,14 @@ function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
 			continue;
 		}
 		const colors = [...new Set(group.flatMap((g) => g.colors))].slice(0, 2);
-		merged.push({ ...group[0], colors });
+		merged.push({
+			...group[0],
+			colors,
+			isHoliday: group.every((g) => g.isHoliday),
+		});
 	}
 
-	const isHoliday = (e: CalendarEvent) =>
-		e.allDay && e.colors.length === 1 && e.colors[0] === color.holiday;
+	const isHoliday = (e: CalendarEvent) => e.allDay && e.isHoliday;
 	const holidays = merged.filter(isHoliday);
 	if (holidays.length > 1) {
 		const seen = new Set<string>();
@@ -139,7 +134,8 @@ function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
 				allDay: true,
 				startLabel: "",
 				startEpoch: 0,
-				colors: [color.holiday],
+				colors: [...new Set(holidays.flatMap((h) => h.colors))].slice(0, 2),
+				isHoliday: true,
 			},
 			...merged.filter((e) => !isHoliday(e)),
 		];
@@ -159,6 +155,8 @@ export type CalendarEvent = {
 	startEpoch: number; // sort key (0 for all-day so they lead the day)
 	/** Marker colours: 1 = solid; 2 = striped pattern (overlapping calendars). */
 	colors: string[];
+	/** From a public-holiday calendar. */
+	isHoliday: boolean;
 };
 
 export type MonthCell = {
@@ -349,9 +347,9 @@ export function assembleCalendarPayload(
 	const rangeStart = Temporal.PlainDate.from(args.rangeStartStr);
 	const rangeEndExcl = Temporal.PlainDate.from(args.rangeEndExclStr);
 
-	// Only calendars with events get an accent. Holiday calendars are always
-	// red; JSON-configured calendars get their colour; neither consumes a cycle
-	// slot. The rest cycle (black → blue → yellow → green).
+	// Only calendars with events get an accent. JSON-configured calendars get
+	// their colour without consuming a cycle slot; the rest cycle through
+	// calendarCycle.
 	const colorRules = parseCalendarColors(args.calendarColorsJson);
 	let cycleIdx = 0;
 	const active = groups
@@ -367,6 +365,7 @@ export function assembleCalendarPayload(
 	const vacationDates = new Set<string>();
 
 	for (const group of active) {
+		const isHoliday = HOLIDAY_CALENDAR_RE.test(group.name);
 		for (const ev of group.events) {
 			const title = ev.summary?.trim() || "(uden titel)";
 			if (ev.start.date) {
@@ -396,6 +395,7 @@ export function assembleCalendarPayload(
 					startLabel: "",
 					startEpoch: 0,
 					colors: [group.color],
+					isHoliday,
 				});
 			} else if (ev.start.dateTime) {
 				// Timed event.
@@ -408,6 +408,7 @@ export function assembleCalendarPayload(
 					startLabel: timeLabel(zdt),
 					startEpoch: inst.epochMilliseconds,
 					colors: [group.color],
+					isHoliday,
 				});
 			}
 		}
@@ -695,6 +696,7 @@ export default async function getData(
 			startLabel: ev.startLabel,
 			startEpoch: ev.startEpoch,
 			colors: ev.colors,
+			isHoliday: ev.isHoliday,
 		});
 		eventsByDate.set(ev.dateStr, list);
 	}

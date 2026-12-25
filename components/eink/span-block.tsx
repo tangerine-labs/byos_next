@@ -1,17 +1,22 @@
 import { calendarFill } from "./stripes";
-import { color, fontSize, ink, type Px, size, space } from "./tokens";
+import {
+	color,
+	fontSize,
+	isLight,
+	type Px,
+	size,
+	space,
+	stroke,
+	textOn,
+} from "./tokens";
 
 /**
- * Known deviation: solid green is a dark ink and should take white text.
- * Kept as-is so the extraction stays pixel-identical.
+ * A multi-day event covering its day columns in a 7-column grid.
+ *
+ * A shared event is solid in the first calendar's colour and ends in stripes of
+ * both. Text never crosses the stripes: no colour reads on a light and a dark
+ * ink at once.
  */
-function textOn(background: string): string {
-	return background === ink.yellow || background === ink.green
-		? ink.black
-		: ink.white;
-}
-
-/** A multi-day event covering its day columns in a 7-column grid. */
 export function SpanBlock({
 	title,
 	colors,
@@ -34,20 +39,23 @@ export function SpanBlock({
 	continuesAfter?: boolean;
 	px: Px;
 }) {
-	const foreground = textOn(colors[0] ?? color.text);
+	const base = colors[0] ?? color.text;
+	const foreground = textOn(base);
 	const radius = px(size.blockRadius);
+	// Light inks need an edge on white. Taken out of the padding, so outlined
+	// and plain blocks have the same height.
+	const outline = colors.some(isLight) ? Math.max(1, px(stroke.thin)) : 0;
+	const paddingY = Math.max(0, px(space.xs) - outline);
 	return (
 		<div
 			className="flex items-center"
 			style={{
 				gridColumn: `${startIndex + 1} / span ${span}`,
 				gridRow: row + 1,
-				background: calendarFill(colors, "135deg", size.blockStripe, px),
+				backgroundColor: base,
+				border: outline ? `${outline}px solid ${color.rule}` : undefined,
+				boxSizing: "border-box",
 				color: foreground,
-				paddingLeft: px(space.md),
-				paddingRight: px(space.md),
-				paddingTop: px(space.xs),
-				paddingBottom: px(space.xs),
 				borderTopLeftRadius: continuesBefore ? 0 : radius,
 				borderBottomLeftRadius: continuesBefore ? 0 : radius,
 				borderTopRightRadius: continuesAfter ? 0 : radius,
@@ -60,6 +68,12 @@ export function SpanBlock({
 				style={{
 					fontSize: px(fontSize.eventTitle),
 					color: foreground,
+					flexGrow: 1,
+					minWidth: 0,
+					paddingLeft: px(space.md),
+					paddingRight: px(space.md),
+					paddingTop: paddingY,
+					paddingBottom: paddingY,
 					whiteSpace: "nowrap",
 					overflow: "hidden",
 					textOverflow: "ellipsis",
@@ -69,6 +83,16 @@ export function SpanBlock({
 				{title}
 				{continuesAfter ? " ›" : ""}
 			</span>
+			{colors.length >= 2 && (
+				<div
+					style={{
+						width: px(size.sharedEnd),
+						flexShrink: 0,
+						alignSelf: "stretch",
+						background: calendarFill(colors, "135deg", size.blockStripe, px),
+					}}
+				/>
+			)}
 		</div>
 	);
 }

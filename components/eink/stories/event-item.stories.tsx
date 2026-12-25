@@ -17,7 +17,7 @@ type Story = StoryObj<typeof EventItem>;
 
 export const Default: Story = {};
 export const Shared: Story = { args: { colors: [ink.black, ink.blue] } };
-/** Breaks rule 6: yellow on white without an outline. */
+/** Light inks get a black outline. */
 export const Yellow: Story = { args: { colors: [ink.yellow] } };
 export const LongTitle: Story = {
 	args: {

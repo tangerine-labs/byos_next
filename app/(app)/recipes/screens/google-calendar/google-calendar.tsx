@@ -125,7 +125,7 @@ export default function GoogleCalendar({
 										key={day.dateStr}
 										weekday={day.weekdayLabel}
 										dayNumber={day.dayNum}
-										day={day}
+										isToday={day.isToday}
 										px={px}
 									/>
 								))}

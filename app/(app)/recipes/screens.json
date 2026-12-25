@@ -219,7 +219,7 @@
 		"published": true,
 		"createdAt": "2026-06-04T00:00:00Z",
 		"updatedAt": "2026-06-04T00:00:00Z",
-		"description": "Your Google Calendar: a small month overview (red = Danish holidays, green = weekends/vacation) plus a Monday-first week view listing each day's events. Connect via the dashboard. Defaults to 1600×1200 (Inky Impression 13.3); scales to any panel.",
+		"description": "Your Google Calendar: a small month overview (heavier outline = weekends, vacation and Danish holidays) plus a Monday-first week view listing each day's events. Connect via the dashboard. Defaults to 1600×1200 (Inky Impression 13.3); scales to any panel.",
 		"componentPath": "./screens/google-calendar",
 		"hasDataFetch": true,
 		"props": {},
@@ -227,7 +227,7 @@
 			"vacationCalendar": {
 				"type": "string",
 				"label": "Vacation calendar name",
-				"description": "All-day events from any calendar whose name matches this (case-insensitive substring) colour their days green as vacation. Defaults to 'ferie'.",
+				"description": "All-day events from any calendar whose name matches this (case-insensitive substring) mark their days as vacation (heavier outline in the month overview). Defaults to 'ferie'.",
 				"default": "ferie",
 				"placeholder": "ferie"
 			},
@@ -247,7 +247,7 @@
 			"calendarColors": {
 				"type": "string",
 				"label": "Calendar colours (JSON)",
-				"description": "JSON mapping a calendar name (case-insensitive substring) to a colour: black, blue, yellow, green, red, white (or a #hex). Holiday calendars are always red. Example: {\"Work\":\"blue\"}.",
+				"description": "JSON mapping a calendar name (case-insensitive substring) to a colour: black, blue, yellow, green, red, white (or a #hex). Example: {\"Work\":\"blue\"}.",
 				"default": "{\"björn\":\"green\",\"bebop\":\"green\"}",
 				"placeholder": "{\"Work\":\"blue\"}"
 			}

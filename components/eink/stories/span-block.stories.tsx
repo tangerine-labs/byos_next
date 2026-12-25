@@ -30,9 +30,12 @@ type Story = StoryObj<typeof SpanBlock>;
 export const Blue: Story = {};
 export const Black: Story = { args: { colors: [ink.black] } };
 export const Yellow: Story = { args: { colors: [ink.yellow] } };
-/** Breaks rules 1 and 2: black text on solid green. */
+/** Solid green prints dark, so its text is white. */
 export const Green: Story = { args: { colors: [ink.green] } };
 export const Shared: Story = { args: { colors: [ink.black, ink.blue] } };
+export const SharedWithYellow: Story = {
+	args: { colors: [ink.yellow, ink.green] },
+};
 export const ContinuesBothWays: Story = {
 	args: { startIndex: 0, span: 7, continuesBefore: true, continuesAfter: true },
 };

@@ -36,9 +36,21 @@ export function isReadable(text: Ink, background: Ink): boolean {
 	return inkTone[text] !== inkTone[background];
 }
 
+/** True for the hex of a light ink. Custom hex values count as dark. */
+export function isLight(hex: string): boolean {
+	const value = hex.toUpperCase();
+	return value === ink.white || value === ink.yellow;
+}
+
+/** Text colour for a solid fill. Solid green is dark, so it gets white. */
+export function textOn(background: string): string {
+	return isLight(background) ? ink.black : ink.white;
+}
+
 /**
- * Deliberate dithers. 50% green over white becomes an exact 1:1 green/white
- * checker, so unlike solid green it reads as LIGHT and takes black text.
+ * The one approved dither, currently unused by any component. 50% green over
+ * white becomes an exact 1:1 green/white checker, so unlike solid green it
+ * reads as LIGHT and takes black text.
  */
 export const tint = {
 	green50: "rgba(0, 255, 0, 0.5)",
@@ -46,31 +58,26 @@ export const tint = {
 
 // ---- Semantic roles --------------------------------------------------------
 
+/** Structure is black and white: colour is reserved for calendars. */
 export const color = {
 	surface: ink.white,
 	text: ink.black,
 	rule: ink.black,
-	/** Reserved: public holidays. */
-	holiday: ink.red,
-	/** Reserved: weekends and vacation. */
-	dayOff: ink.green,
-	dayOffFill: tint.green50,
 	today: ink.black,
 	onToday: ink.white,
 	notice: ink.blue,
-	/** Known deviation: dithers to pure white, so it never reaches the panel. */
-	columnRule: "#DDDDDD",
 } as const;
 
 /**
- * Automatic calendar colours, in order. Red is excluded (holidays).
- * Known deviation: green is reserved for days off and should not be here.
+ * Automatic calendar colours, in order: every ink except the white background.
+ * Yellow is last because it is light and needs an outline.
  */
 export const calendarCycle = [
 	ink.black,
 	ink.blue,
-	ink.yellow,
+	ink.red,
 	ink.green,
+	ink.yellow,
 ] as const;
 
 export function calendarColor(index: number): string {
@@ -121,6 +128,8 @@ export const size = {
 	barStripe: 5,
 	blockStripe: 8,
 	blockRadius: 6,
+	/** Striped end that marks a block shared by two calendars. */
+	sharedEnd: 40,
 	swatch: 20,
 	noticeWidth: 620,
 } as const;

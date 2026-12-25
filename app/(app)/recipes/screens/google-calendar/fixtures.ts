@@ -80,7 +80,7 @@ function allDay(
  *                      (all-day Fri–Sun); Scouts Wed evening.
  *  - Irena:            Scouts Wed evening (same event → striped two-colour marker).
  *  - Danske helligdage / Svenska helgdagar: a holiday on the same day (Thursday),
- *                      both resolved to red and collapsed into one entry.
+ *                      collapsed into one entry carrying both colours.
  */
 export function googleCalendarFixture(weekStartISO: string): FixtureCalendar[] {
 	const weekStart = Temporal.PlainDate.from(weekStartISO);

@@ -94,7 +94,10 @@ test.describe("google-calendar recipe (fixture data)", () => {
 
 		// Scouts is on Bjørn (black) + Irena (blue) → the single combined event,
 		// rendered as one striped marker carrying both colours.
-		const striped = page.locator('[style*="repeating-linear-gradient"]');
+		// (The collapsed Danish + Swedish holiday entry is striped too.)
+		const striped = page
+			.locator("div.flex", { hasText: /^18\.00Scouts$/ })
+			.locator('[style*="repeating-linear-gradient"]');
 		await expect(striped).toHaveCount(1);
 
 		const style = (await striped.getAttribute("style"))?.toLowerCase() ?? "";
