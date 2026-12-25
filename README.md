@@ -18,9 +18,10 @@
 ### ✨ Features
 - Device management UI with MAC/API key registration, status tracking, and refresh scheduling.
 - Playlist-based screen rotation with time and weekday rules, custom durations, and per-device assignment.
-- On-demand screen rendering via Takumi/Satori with model-driven image encoding, palette hard snap, and default image-only dithering.
+- On-demand screen rendering via Takumi, Satori or headless Chrome with model-driven image encoding, palette hard snap, and default image-only dithering.
 - Postgres backed persistence for devices, logs, and playlists.
 - Recipes gallery to prototype screens and compare direct vs. bitmap rendering before pushing to hardware.
+- Google Calendar recipe, plus an e-ink design system for 6-colour panels in Storybook.
 - Tailwind v4 + TypeScript + Next.js 16 + React 19; Biome lint/format baseline.
 - Docker Compose for app + Postgres; deploy-ready Vercel button with Supabase/Neon integration.
 
@@ -36,6 +37,7 @@
     - [Run with Docker Compose (app + Postgres)](#run-with-docker-compose-app--postgres)
     - [Docker Compose dev mode (hot reload)](#docker-compose-dev-mode-hot-reload)
     - [Run Locally](#run-locally)
+    - [Upgrading](#upgrading)
   - [Environment](#environment)
     - [Renderer Options](#renderer-options)
     - [Database Options](#database-options)
@@ -121,6 +123,8 @@ docker compose -f docker-compose.yml -f docker-compose.browser.yml up -d
 This sets `REACT_RENDERER=browser` and starts a Chromium debugger that renders recipes via `/recipes/[slug]/preview`. See the `Environment` section for renderer options.
 
 ### Run Locally
+Requires Node 24 and pnpm 11.8.0.
+
 ```bash
 git clone https://github.com/usetrmnl/byos_next
 cd byos_next
@@ -132,10 +136,17 @@ Start the dev server:
 pnpm dev
 ```
 
-Format/lint:
+Checks:
 ```bash
 pnpm lint
+pnpm typecheck
+pnpm test       # unit tests
+pnpm test:e2e   # Playwright; stop `pnpm dev` first
+pnpm storybook  # e-ink components on http://localhost:6006
 ```
+
+### Upgrading
+Back up your database, then open `/setup` and click **Initialize database** to apply new migrations. Devices get errors until this is done.
 
 ## Environment
 Create `.env.local` (for `pnpm dev`) or `.env` (for Docker Compose) with the keys you need. See `.env.example` for the full list. Common variables:
@@ -149,17 +160,20 @@ Create `.env.local` (for `pnpm dev`) or `.env` (for Docker Compose) with the key
 | `AUTH_ENABLED` | Set to `false` to disable authentication (mono-user mode). |
 | `REACT_RENDERER` | `takumi` (default), `satori`, or `browser`. See below. |
 | `ENABLE_EXTERNAL_CATALOG` | Allow fetching the community / TRMNL recipe catalog. |
+| `CHROME_EXECUTABLE_PATH` | Chrome binary for the `browser` renderer, if it isn't found automatically. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth client for the Google Calendar recipe. Setup steps are in `.env.example`. |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Encrypts stored Google tokens. Generate with `openssl rand -hex 32`. |
 
 When authentication is enabled, visit `/setup` after configuring the database.
 The first account created during setup is assigned the admin role automatically.
 
 ### Renderer Options
-- **`takumi`** (default): fast Rust-backed Satori-compatible renderer.
+- **`takumi`** (default): fast Rust-backed Satori-compatible renderer. Don't use it with the Google Calendar recipe, which currently crashes the server; use `browser` instead.
 - **`satori`**: original Vercel Satori renderer.
 - **`browser`**: headless Chrome via `puppeteer-core`, required for full TRMNL Framework UI components and pixel-perfect parity with the official cloud. Use the `docker-compose.browser.yml` overlay or set `BROWSER_URL` to a reachable Chrome DevTools endpoint.
 
 ### Database Options
-- **Supabase or Neon:** run migrations in `migrations/` in order, or use the in-app Initialize button on first launch. **Note:** migration `0009_add_user_tenancy.sql` assumes a `postgres` superuser role. On managed providers where the connection role differs, edit `GRANT byos_app TO <your_role>` before running it (see [#46](https://github.com/usetrmnl/byos_next/issues/46)).
+- **Supabase or Neon:** run migrations in `migrations/` in order, or use the in-app Initialize button on first launch.
 - **Docker/Postgres:** set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env`, then run `docker compose up -d` (production) or `pnpm docker:dev` (hot reload).
 - **No-DB mode:** run `pnpm dev` without DB env vars to preview screens only (device management disabled).
 
@@ -188,7 +202,8 @@ See `docs/recipes.md` for the full pattern, including data fetching.
 
 ## Documentation
 - API endpoints and payloads: `docs/api.md`
-- Recipes reference: `app/recipes/README.md`
+- Recipes reference: `docs/recipes.md`
+- Screen design guide: `docs/trmnl-screen-design.md`
 - Contributing guide: `CONTRIBUTING.md`
 
 ## Roadmap
