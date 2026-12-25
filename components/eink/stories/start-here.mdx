@@ -1,0 +1,90 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import { DitherEvidence, InkTones, PairingMatrix } from "./guide";
+
+<Meta title="Start here" />
+
+# Colour e-ink design system
+
+For **one panel: the Inky Impression 13.3** (1600×1200, six inks, palette `color-6a`). The colour rules were judged by eye on that panel. Check them again before using them on another one.
+
+> **Your monitor is misleading.** Storybook shows the hex values we send, not printed ink. Solid green looks bright here and prints dark. Trust the rules, then check on the panel.
+
+## The rules
+
+1. **Pair one light ink with one dark ink.** Light: white, yellow. Dark: black, red, blue, solid green.
+   *Why: two inks of the same tone merge on the panel. Red on black is too dark to read, and so is black on green.*
+2. **On solid green, red, blue or black, use white text.**
+   *Why: all four print dark, whatever the hex suggests.*
+3. **Use only the six pure inks**, or an approved tint.
+   *Why: anything else is dithered into dots. Pale greys and thin lines can disappear completely.*
+4. **The only tint is 50% green, for fills. Black text on it is fine.**
+   *Why: half its pixels are white, so it reads as light and recedes, where solid green is a heavy block. That is also why green can seem bright: dithered green is light, solid green is dark.*
+5. **On white, text may be black, red, blue or green. Never yellow.** Event text is always black.
+   *Why: dark inks hold on white. In a dense event list, black is the most legible, so the bar carries the colour.*
+6. **Always outline yellow marks on white in black.**
+   *Why: both are light, so the mark has no visible edge of its own.*
+7. **Red means holiday and green means day off. Calendars never use them.**
+   *Why: with six inks, a colour with two meanings makes the month grid and the week view contradict each other.*
+8. **Calendars use black, blue, yellow, then patterns.**
+   *Why: only three inks are left once white, red and green are taken. A pattern adds a calendar without adding a meaning.*
+9. **Separate columns with whitespace, not pale lines.**
+   *Why: the original `#DDDDDD` lines dithered to pure white. The layout we liked on the panel never had visible lines.*
+10. **No text below 15px at 1600×1200.**
+    *Why: 15px (week numbers) is the smallest size confirmed comfortable on this panel.*
+11. **Snap every dimension to whole pixels with `createPx`.**
+    *Why: a fractional edge becomes an in-between colour, which then dithers.*
+
+## Light and dark inks
+
+<InkTones />
+
+## Which text goes on which background
+
+`isReadable(text, background)` answers this in code.
+
+<PairingMatrix />
+
+"Yes" means enough contrast. Rules 5 to 8 still decide what a colour may be used for.
+
+## What the dither does
+
+These are magnified samples from the production dithering code.
+
+<DitherEvidence />
+
+## What each colour means
+
+| Token | Ink | Use |
+| --- | --- | --- |
+| `color.holiday` | red | Public holidays only |
+| `color.dayOff`, `color.dayOffFill` | green, 50% green | Weekends and vacation only |
+| `color.today`, `color.onToday` | black, white | Today, as an inverted block |
+| `calendarCycle` | black, blue, yellow | Telling calendars apart |
+| `color.text`, `color.rule`, `color.surface` | black, black, white | Everything else |
+
+When a day is several things at once: **today, then holiday, then day off, then plain.**
+
+## Where the components do not follow the rules yet
+
+The components were extracted without changing a pixel. These differences came along with them:
+
+| Where | Today | Rule |
+| --- | --- | --- |
+| `SpanBlock` | Black text on solid green | 1, 2 |
+| `SpanBlock`, shared event | Text runs across both stripes; with yellow and a dark ink, no text colour works on both | 1 |
+| `DayHeader` | Green or red text on today's black block | 1, 2 |
+| `EventItem` | Yellow bar on white without an outline | 6 |
+| `calendarCycle`, and the default `calendarColors` setting | Green is used for calendars; no patterns after three | 7, 8 |
+| `DayHeader`, `DayColumn` | Invisible `#DDDDDD` line (`color.columnRule`) | 3, 9 |
+
+## Lessons from the git history
+
+- **Blue and green once merged into teal.** That was a PNG encoder bug, fixed in `61c4820`, not a property of the inks. Blue is safe to use.
+- **White day cells were invisible on white,** so plain days got a 1px black outline (`c6c63c9`).
+- **Coloured event text was hard to read,** so only the bar is coloured (`82197c4`).
+
+## Building with it
+
+- Import tokens and components from `@/components/eink`. Do not write hex values in a recipe.
+- Wrap every screen in `Screen`. It applies fonts, and needs components to be pure functions: no hooks, context or async.
+- Sizes are in pixels at 1600×1200. Pass `px` from `createPx(scaleFor(width, height))` to every component.

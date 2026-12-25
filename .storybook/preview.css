@@ -1,0 +1,11 @@
+/* The app gets these families from next/font (lib/fonts.ts). */
+@font-face {
+	font-family: "inter";
+	src: url("../public/fonts/Inter_18pt-Regular.ttf");
+	font-weight: 400;
+}
+
+/* Tailwind's reset removes list numbers, and the guide cites rules by number. */
+.sbdocs-content ol {
+	list-style: decimal;
+}

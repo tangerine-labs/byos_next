@@ -14,6 +14,8 @@
 		"lint": "biome check ./app ./components ./lib ./utils ./hooks",
 		"lint:fix": "biome check --write --unsafe ./app ./components ./lib ./utils ./hooks",
 		"typecheck": "tsc --noEmit",
+		"storybook": "storybook dev -p 6006",
+		"build-storybook": "storybook build",
 		"test:e2e": "playwright test",
 		"test:e2e:ui": "playwright test --ui",
 		"verify:danish-holidays": "npx --yes tsx scripts/verify-danish-holidays.ts",
@@ -82,6 +84,8 @@
 		"@biomejs/biome": "2.4.13",
 		"@eslint/eslintrc": "^3.3.5",
 		"@playwright/test": "^1.60.0",
+		"@storybook/addon-docs": "^11.1.0",
+		"@storybook/react-vite": "^11.1.0",
 		"@tailwindcss/postcss": "^4.2.4",
 		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^25.6.0",
@@ -93,9 +97,12 @@
 		"eslint-config-next": "16.1.6",
 		"eslint-plugin-react-hooks": "^7.0.1",
 		"kysely-codegen": "^0.20.0",
+		"remark-gfm": "^4.0.1",
 		"shadcn": "^4.4.0",
+		"storybook": "^11.1.0",
 		"tailwindcss": "^4.2.4",
-		"typescript": "^6.0.3"
+		"typescript": "^6.0.3",
+		"vite": "^8.4.6"
 	},
 	"packageManager": "pnpm@11.1.2"
 }

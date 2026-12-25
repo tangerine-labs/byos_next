@@ -1,5 +1,11 @@
 import { unstable_cache } from "next/cache";
 import {
+	calendarColor,
+	calendarCycle,
+	color,
+	ink,
+} from "@/components/eink/tokens";
+import {
 	type GoogleEvent,
 	getValidAccessToken,
 	isCalendarConnected,
@@ -13,7 +19,6 @@ import {
 	type HolidayCountry,
 } from "../color-calendar/holidays";
 import { googleCalendarFixture } from "./fixtures";
-import { accentForIndex, display6 } from "./tokens";
 
 // Mark dynamic so the renderer always re-evaluates "now" (caching of the actual
 // Google network calls is handled explicitly via unstable_cache below).
@@ -26,14 +31,7 @@ const LOCALE = "da-DK";
 // cycle), e.g. "Holidays in Denmark", "Danske helligdage", "Svenska helgdagar".
 const HOLIDAY_CALENDAR_RE = /holidays|helgdag|helligdag/i;
 
-const NAMED_COLORS: Record<string, string> = {
-	black: display6.black,
-	white: display6.white,
-	red: display6.red,
-	green: display6.green,
-	blue: display6.blue,
-	yellow: display6.yellow,
-};
+const NAMED_COLORS: Record<string, string> = ink;
 
 type ColorRule = { match: string; color: string };
 
@@ -55,13 +53,7 @@ function parseCalendarColors(json: string): ColorRule[] {
 
 // Legend grouping order: red (holidays) first, then the accent cycle order.
 // Custom hex colours fall after these, ranked by first appearance.
-const LEGEND_COLOR_ORDER = [
-	display6.red,
-	display6.black,
-	display6.blue,
-	display6.yellow,
-	display6.green,
-] as const;
+const LEGEND_COLOR_ORDER = [color.holiday, ...calendarCycle] as const;
 
 /**
  * Group legend entries by colour so all calendars sharing a colour sit together
@@ -93,7 +85,7 @@ function resolveCalendarColor(
 	rules: ColorRule[],
 	nextCycle: () => string,
 ): string {
-	if (HOLIDAY_CALENDAR_RE.test(name)) return display6.red;
+	if (HOLIDAY_CALENDAR_RE.test(name)) return color.holiday;
 	const lower = name.toLowerCase();
 	for (const rule of rules) {
 		if (rule.match && lower.includes(rule.match)) return rule.color;
@@ -129,7 +121,7 @@ function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
 	}
 
 	const isHoliday = (e: CalendarEvent) =>
-		e.allDay && e.colors.length === 1 && e.colors[0] === display6.red;
+		e.allDay && e.colors.length === 1 && e.colors[0] === color.holiday;
 	const holidays = merged.filter(isHoliday);
 	if (holidays.length > 1) {
 		const seen = new Set<string>();
@@ -147,7 +139,7 @@ function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
 				allDay: true,
 				startLabel: "",
 				startEpoch: 0,
-				colors: [display6.red],
+				colors: [color.holiday],
 			},
 			...merged.filter((e) => !isHoliday(e)),
 		];
@@ -367,7 +359,7 @@ export function assembleCalendarPayload(
 		.map((g) => ({
 			...g,
 			color: resolveCalendarColor(g.name, colorRules, () =>
-				accentForIndex(cycleIdx++),
+				calendarColor(cycleIdx++),
 			),
 		}));
 
