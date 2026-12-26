@@ -7,7 +7,7 @@ import { DitherEvidence, InkTones, PairingMatrix } from "./guide";
 
 For **one panel: the Inky Impression 13.3** (1600×1200, six inks, palette `color-6a`). The colour rules were judged by eye on that panel. Check them again before using them on another one.
 
-> **Your monitor is misleading.** Storybook shows the hex values we send, not printed ink. Solid green looks bright here and prints dark. Trust the rules, then check on the panel.
+> **Your monitor is misleading.** Storybook shows the hex values we send, not printed ink. Solid green looks bright here and prints dark. See **The real panel** for a photo, the measured colours and a preview that uses them. Trust the rules, then check on the panel.
 
 ## The rules
 
@@ -18,6 +18,7 @@ For **one panel: the Inky Impression 13.3** (1600×1200, six inks, palette `colo
 3. **Use only the six pure inks**, or an approved tint.
    *Why: anything else snaps to the nearest ink (or is dithered, in images). Pale greys and thin lines can disappear completely.*
 4. **The only approved tint is 50% green, for fills. Black text on it is fine.** Nothing uses it at the moment, and it currently snaps to one solid colour on devices, so check it on a panel before using it.
+   *The photo predicts this tint looks grey, not green: see The real panel.*
    *Why: half its pixels are white, so it reads as light. That is also why green can seem bright: dithered green is light, solid green is dark.*
 5. **On white, text may be black, red, blue or green. Never yellow.** Event text is always black.
    *Why: dark inks hold on white. In a dense event list, black is the most legible, so the bar carries the colour.*
@@ -27,6 +28,7 @@ For **one panel: the Inky Impression 13.3** (1600×1200, six inks, palette `colo
    *Why: with six inks, a colour with two meanings is ambiguous. Telling calendars apart is worth more than colouring days off, so calendars get every ink.*
 8. **Calendars use black, blue, red, green, yellow, in that order.**
    *Why: that is every ink except the white background. Yellow is last because it needs an outline.*
+   *Under review: in the photo, green cannot be told from black.*
 9. **Never run text across stripes.** A shared event block is solid under its text and striped only at the end.
    *Why: stripes can mix a light and a dark ink, and no text colour reads on both.*
 10. **Separate columns with whitespace, not pale lines.**

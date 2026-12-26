@@ -10,7 +10,14 @@ const preview: Preview = {
 		layout: "padded",
 		options: {
 			storySort: {
-				order: ["Start here", "Foundations", "Components", "Screens"],
+				order: [
+					"Start here",
+					"The real panel",
+					"Foundations",
+					"Components",
+					"Screens",
+					"Concepts",
+				],
 			},
 		},
 	},
