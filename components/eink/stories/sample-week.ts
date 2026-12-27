@@ -1,39 +1,15 @@
-import { ink } from "../..";
+import { ink } from "..";
+import type { Week, WeekEvent } from "../looks/week";
 
 /** An invented family. Event counts per day match a real, busy week. */
-export const people = {
-	home: { name: "Hjem", color: ink.black },
-	nora: { name: "Nora", color: ink.blue },
-	viggo: { name: "Viggo", color: ink.red },
+const people = {
 	alma: { name: "Alma", color: ink.yellow },
+	viggo: { name: "Viggo", color: ink.red },
+	nora: { name: "Nora", color: ink.blue },
+	home: { name: "Hjem", color: ink.black },
 } as const;
 
-export type Person = keyof typeof people;
-export const personIds = Object.keys(people) as Person[];
-
-export type WeekEvent = {
-	/** 0 = Monday. */
-	day: number;
-	/** Decimal hours. */
-	start: number;
-	end: number;
-	title: string;
-	who: Person[];
-	allDay?: boolean;
-};
-
-export type Week = {
-	number: number;
-	month: string;
-	days: { label: string; date: number }[];
-	today: number;
-	/** Decimal hour the screen was drawn at. */
-	now: number;
-	/** Decimal hours, Copenhagen. */
-	sunrise: number;
-	sunset: number;
-	events: WeekEvent[];
-};
+type Person = keyof typeof people;
 
 const event = (
 	day: number,
@@ -53,7 +29,7 @@ const allDay = (day: number, title: string, ...who: Person[]): WeekEvent => ({
 });
 
 export const sampleWeek: Week = {
-	number: 52,
+	label: "Uge 52",
 	month: "December",
 	days: [
 		"Mandag",
@@ -63,11 +39,14 @@ export const sampleWeek: Week = {
 		"Fredag",
 		"Lørdag",
 		"Søndag",
+		"Mandag",
+		"Tirsdag",
 	].map((label, i) => ({ label, date: 21 + i })),
 	today: 4,
 	now: 13,
 	sunrise: 8.62,
 	sunset: 15.67,
+	people: Object.entries(people).map(([id, p]) => ({ id, ...p })),
 	events: [
 		allDay(0, "Pay the rent", "home"),
 		event(0, 7.25, 1, "Swimming", "nora"),
@@ -104,37 +83,58 @@ export const sampleWeek: Week = {
 		event(6, 11, 0.5, "Buy bread", "viggo"),
 		event(6, 13, 2, "Skating", "nora", "alma"),
 		event(6, 20, 0.5, "Pack lunches", "home"),
+		event(7, 7.25, 1, "Swimming", "nora"),
+		event(7, 9, 2, "Library", "alma", "viggo"),
 	],
 };
 
 /** The same week in June, to show what the season does to a design. */
 export const summerWeek: Week = {
 	...sampleWeek,
-	number: 26,
+	label: "Uge 26",
 	month: "Juni",
 	sunrise: 4.43,
 	sunset: 21.97,
 };
 
-export const clock = (hour: number) => {
-	const minutes = Math.round(hour * 60);
-	return `${String(Math.floor(minutes / 60)).padStart(2, "0")}.${String(minutes % 60).padStart(2, "0")}`;
+/** Monday morning: nothing is past, and the busiest day is today. */
+export const mondayWeek: Week = { ...sampleWeek, today: 0, now: 6 };
+
+/** Sunday night: the only plans left are next week's. */
+export const sundayWeek: Week = { ...sampleWeek, today: 6, now: 21 };
+
+/** No plans and no people. */
+export const emptyWeek: Week = { ...sampleWeek, people: [], events: [] };
+
+/** Only an all-day event. */
+export const quietWeek: Week = {
+	...emptyWeek,
+	events: [allDay(4, "Christmas Day", "home")],
 };
 
-export const timed = (week: Week, day: number) =>
-	week.events
-		.filter((e) => e.day === day && !e.allDay)
-		.sort((a, b) => a.start - b.start);
-export const allDayOf = (week: Week, day: number) =>
-	week.events.filter((e) => e.day === day && e.allDay);
-
-/** The next event that has not started yet, today or later. */
-export function nextEvent(week: Week): WeekEvent | undefined {
-	return week.events
-		.filter(
-			(e) =>
-				!e.allDay &&
-				(e.day > week.today || (e.day === week.today && e.start >= week.now)),
-		)
-		.sort((a, b) => a.day - b.day || a.start - b.start)[0];
-}
+/** Long titles, two people, and more events than fit. */
+export const packedWeek: Week = {
+	...sampleWeek,
+	label: "",
+	today: 1,
+	now: 7,
+	people: sampleWeek.people.slice(0, 2).map((p) => ({
+		...p,
+		name: `${p.name} Kristiansen-Holm`,
+	})),
+	events: [
+		allDay(1, "Efterårsferie for hele skolen", "alma"),
+		allDay(1, "Aflevering af projektopgave", "viggo"),
+		allDay(1, "Affald hentes", "viggo"),
+		...sampleWeek.events
+			.filter((e) => !e.allDay && e.day < 7)
+			.flatMap((e) => [
+				{
+					...e,
+					who: ["viggo"],
+					title: `${e.title} med hele holdet i Ballerup`,
+				},
+				{ ...e, who: ["alma", "viggo"], start: e.start + 0.25 },
+			]),
+	],
+};

@@ -1,9 +1,8 @@
-import "@fontsource-variable/archivo/wdth.css";
-import "@fontsource-variable/fraunces/opsz.css";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 
-export const sans = "'Archivo Variable', sans-serif";
-export const serif = "'Fraunces Variable', serif";
+/** Loaded by lib/fonts.ts in the app and .storybook/preview.css in Storybook. */
+export const sans = "archivo, sans-serif";
+export const serif = "fraunces, serif";
 
 /** Archivo at any weight and width (62 condensed to 125 expanded). */
 export const type = (
@@ -16,27 +15,6 @@ export const type = (
 	fontWeight: weight,
 	fontStretch: `${width}%`,
 });
-
-export function Art({
-	label,
-	children,
-}: {
-	label: string;
-	children: ReactNode;
-}) {
-	return (
-		<svg
-			width="1600"
-			height="1200"
-			viewBox="0 0 1600 1200"
-			role="img"
-			aria-label={label}
-			style={{ display: "block" }}
-		>
-			{children}
-		</svg>
-	);
-}
 
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 

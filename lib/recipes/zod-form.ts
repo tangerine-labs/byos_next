@@ -7,7 +7,7 @@ import { z } from "zod";
  * sources (e.g. liquid plugin custom_fields) without coupling the form to
  * Zod's internals.
  */
-export type RecipeParamType = "string" | "number" | "boolean";
+export type RecipeParamType = "string" | "number" | "boolean" | "select";
 
 export type RecipeParamDefinition = {
 	label: string;
@@ -15,6 +15,8 @@ export type RecipeParamDefinition = {
 	description?: string;
 	default?: unknown;
 	placeholder?: string;
+	/** Choices for a "select", in display order. */
+	options?: { value: string; label: string }[];
 };
 
 export type RecipeParamDefinitions = Record<string, RecipeParamDefinition>;
@@ -22,10 +24,16 @@ export type RecipeParamDefinitions = Record<string, RecipeParamDefinition>;
 type FieldMeta = {
 	title?: string;
 	placeholder?: string;
+	/** Labels for the values of a `z.enum`. */
+	options?: Record<string, string>;
 };
 
 type ZodInternals = {
-	def: { type: string; innerType?: z.ZodTypeAny };
+	def: {
+		type: string;
+		innerType?: z.ZodTypeAny;
+		entries?: Record<string, string>;
+	};
 };
 
 const WRAPPER_TYPES = new Set([
@@ -65,7 +73,19 @@ function detectFieldType(schema: z.ZodTypeAny): RecipeParamType | null {
 	if (t === "string") return "string";
 	if (t === "number") return "number";
 	if (t === "boolean") return "boolean";
+	if (t === "enum") return "select";
 	return null;
+}
+
+function readOptions(
+	schema: z.ZodTypeAny,
+	labels: Record<string, string> = {},
+): { value: string; label: string }[] {
+	const base = unwrapToBaseType(schema) as unknown as { _zod: ZodInternals };
+	return Object.values(base._zod.def.entries ?? {}).map((value) => ({
+		value,
+		label: labels[value] ?? humanizeKey(value),
+	}));
 }
 
 /**
@@ -118,7 +138,7 @@ function humanizeKey(key: string): string {
 
 /**
  * Convert a `z.object({ … })` schema into the form's `RecipeParamDefinitions`
- * shape. Skips fields whose base type is not string/number/boolean — those
+ * shape. Skips fields whose base type is not string/number/boolean/enum — those
  * are not user-editable today.
  */
 export function zodObjectToParamDefinitions(
@@ -142,6 +162,9 @@ export function zodObjectToParamDefinitions(
 			...(defaultValue !== undefined ? { default: defaultValue } : {}),
 			...(meta.placeholder !== undefined
 				? { placeholder: meta.placeholder }
+				: {}),
+			...(type === "select"
+				? { options: readOptions(fieldSchema, meta.options) }
 				: {}),
 		};
 	}

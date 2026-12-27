@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
-import { ink } from "../..";
-import { Art, Grain, serif, type } from "./art";
+import { ink } from "../tokens";
+import { Grain, serif, type } from "./art";
 import {
 	allDayOf,
 	clock,
-	people,
-	personIds,
+	isPast,
+	peopleOf,
+	shorten,
 	timed,
 	type Week,
 	type WeekEvent,
+	weekdays,
 } from "./week";
 
 const cell = 216;
@@ -73,28 +75,30 @@ function Shape({
 }
 
 function Tile({
+	week,
 	events,
 	part,
 	seed,
 }: {
+	week: Week;
 	events: WeekEvent[];
 	part: number;
 	seed: number;
 }) {
 	const n = events.length;
-	const grid = n === 1 ? 1 : 2;
+	const grid = n === 1 ? 1 : n <= 4 ? 2 : 3;
 	const size = cell / grid;
-	return events.slice(0, 4).map((e, i) => {
+	return events.slice(0, 9).map((e, i) => {
 		// Two events sit on the diagonal, which keeps the rhythm uneven.
 		const slot = n === 2 ? [0, 3][i] : i;
 		return (
 			<g
-				key={e.title}
+				key={`${e.start}${e.title}`}
 				transform={`translate(${(slot % grid) * size} ${Math.floor(slot / grid) * size}) scale(${size / 100})`}
 			>
 				<Shape
 					part={part}
-					colors={e.who.map((p) => people[p].color)}
+					colors={peopleOf(week, e).map((p) => p.color)}
 					flip={(seed + i) % 2 === 1}
 				/>
 			</g>
@@ -102,16 +106,41 @@ function Tile({
 	});
 }
 
+/** Up to five lines, the last one counting what did not fit. */
+function agenda(week: Week, day: number) {
+	const lines = timed(week, day)
+		.filter((e) => day > week.today || !isPast(week, e))
+		.map((e) => ({ time: clock(e.start), title: shorten(e.title, 320, 23) }));
+	if (lines.length === 0)
+		return [
+			{
+				time: "",
+				title: day === week.today ? "Ikke mere i dag" : "Ingen planer",
+			},
+		];
+	if (lines.length <= 5) return lines;
+	return [
+		...lines.slice(0, 4),
+		{ time: "", title: `+${lines.length - 4} mere` },
+	];
+}
+
 /** Big idea: it hangs in a frame, so let the week make the art. */
 export function Poster({ week }: { week: Week }) {
-	const list = [week.today, week.today + 1].filter((d) => d < 7);
+	const shown = week.events.filter((e) => e.day < 7);
+	// A trip over several days is one event.
+	const count =
+		shown.filter((e) => !e.allDay).length +
+		new Set(shown.filter((e) => e.allDay).map((e) => e.title)).size;
+	const keyWidth = Math.min(150, 600 / Math.max(1, week.people.length));
+	const list = [week.today, week.today + 1].filter((d) => d < week.days.length);
 	return (
-		<Art label="Poster">
+		<>
 			<defs>
 				<Grain id="today-ground" color={ink.black} level={2} dot={4} />
 			</defs>
 			<rect width="1600" height="1200" fill={ink.white} />
-			{week.days.map((day, d) => {
+			{weekdays(week).map((day, d) => {
 				const events = timed(week, d);
 				return (
 					<g key={day.label} transform={`translate(${left + d * cell} ${top})`}>
@@ -129,7 +158,7 @@ export function Poster({ week }: { week: Week }) {
 							const here = events.filter((e) => partOf(e) === row);
 							return (
 								<g key={part.name} transform={`translate(0 ${row * cell})`}>
-									<Tile events={here} part={row} seed={d + row} />
+									<Tile week={week} events={here} part={row} seed={d + row} />
 								</g>
 							);
 						})}
@@ -154,16 +183,16 @@ export function Poster({ week }: { week: Week }) {
 						letterSpacing: -2,
 					}}
 				>
-					Uge {week.number}
+					{week.label || week.month}
 				</text>
 				<text y="112" style={type(20, 500)}>
-					{week.events.length} begivenheder, fire farver
+					{count === 0 ? "En stille uge" : `${count} begivenheder`}
 				</text>
-				{personIds.map((p, i) => (
-					<g key={p} transform={`translate(${i * 104} 140)`}>
-						<rect y="-16" width="20" height="20" fill={people[p].color} />
+				{week.people.slice(0, 5).map((p, i) => (
+					<g key={p.id} transform={`translate(${i * keyWidth} 140)`}>
+						<rect y="-16" width="20" height="20" fill={p.color} />
 						<text x="28" y="1" style={type(20, 650)}>
-							{people[p].name}
+							{shorten(p.name, keyWidth - 40, 20, 0.54)}
 						</text>
 					</g>
 				))}
@@ -173,21 +202,27 @@ export function Poster({ week }: { week: Week }) {
 					<text y="20" style={type(24, 850)}>
 						{i === 0 ? "I dag" : "I morgen"}
 						<tspan dx="12" style={{ fontWeight: 500 }}>
-							{allDayOf(week, d)
-								.map((e) => e.title)
-								.join(", ")}
+							{shorten(
+								allDayOf(week, d)
+									.map((e) => e.title)
+									.join(", "),
+								270,
+								24,
+							)}
 						</tspan>
 					</text>
-					{timed(week, d)
-						.slice(0, 5)
-						.map((e, n) => (
-							<text key={e.title} y={54 + n * 29} style={type(23, 500)}>
-								<tspan style={{ fontWeight: 800 }}>{clock(e.start)}</tspan>
-								<tspan x="78">{e.title}</tspan>
-							</text>
-						))}
+					{agenda(week, d).map((line, n) => (
+						<text
+							key={line.time + line.title}
+							y={54 + n * 29}
+							style={type(23, 500)}
+						>
+							<tspan style={{ fontWeight: 800 }}>{line.time}</tspan>
+							<tspan x={line.time ? 78 : 0}>{line.title}</tspan>
+						</text>
+					))}
 				</g>
 			))}
-		</Art>
+		</>
 	);
 }

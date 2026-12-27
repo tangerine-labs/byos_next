@@ -1,9 +1,28 @@
 import { z } from "zod";
+import { LookScreen } from "@/components/eink/looks";
 import type { RecipeDefinition } from "@/lib/recipes/types";
 import getData, { type GoogleCalendarData } from "./getData";
 import GoogleCalendar from "./google-calendar-view";
+import { toWeek } from "./to-week";
 
 export const paramsSchema = z.object({
+	look: z
+		.enum(["week", "daylight", "one-thing", "ridgeline", "transit", "poster"])
+		.default("week")
+		// An unknown look must not reset the other saved settings.
+		.catch("week")
+		.describe("How the calendar is drawn.")
+		.meta({
+			title: "Look",
+			options: {
+				week: "Week and month (classic)",
+				daylight: "Daylight",
+				"one-thing": "One thing",
+				ridgeline: "Ridgeline",
+				transit: "Transit",
+				poster: "Poster",
+			},
+		}),
 	vacationCalendar: z
 		.string()
 		.default("ferie")
@@ -64,7 +83,17 @@ export const definition: RecipeDefinition<
 	paramsSchema,
 	dataSchema,
 	getData: async (params, userId) => getData(params, userId),
-	Component: ({ width, height, data }) => (
-		<GoogleCalendar {...data} width={width} height={height} />
-	),
+	Component: ({ width = 1600, height = 1200, params, data }) => {
+		// Without a connection, only the classic view explains what to do.
+		if (!params || params.look === "week" || !data.connected || !data.weekDays)
+			return <GoogleCalendar {...data} width={width} height={height} />;
+		return (
+			<LookScreen
+				look={params.look}
+				week={toWeek(data as GoogleCalendarData)}
+				width={width}
+				height={height}
+			/>
+		);
+	},
 };

@@ -91,8 +91,6 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.5.0",
 		"@eslint/eslintrc": "^3.3.5",
-		"@fontsource-variable/archivo": "^5.3.1",
-		"@fontsource-variable/fraunces": "^5.3.2",
 		"@playwright/test": "^1.60.0",
 		"@storybook/addon-docs": "^11.1.0",
 		"@storybook/react-vite": "^11.1.0",

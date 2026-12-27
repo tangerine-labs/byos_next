@@ -68,6 +68,12 @@ a tint prints as one solid colour and pale lines still disappear.
 
 In the month grid, today is solid black, days off have a 2px outline, and ordinary days a 1px outline.
 
+## Calendar looks
+
+The Google Calendar recipe has a **Look** setting. *Week and month* follows every rule above. The other five live in `components/eink/looks` and are drawn from one small data type, `Week`, so a new look is one file plus an entry in `looks`.
+
+They bend two rules on purpose: Daylight, One thing and Ridgeline use yellow for *today* (rule 7), and Transit and Poster order people by how light their ink prints (rule 8). See **Screens / Calendar looks**, and switch the week to test a crowded or empty one.
+
 ## Known limits
 
 - A 6th calendar repeats black. If that happens, try patterns, but keep them distinct from the stripes that mean "shared".

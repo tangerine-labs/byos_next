@@ -6,6 +6,13 @@ import { useMemo, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type {
 	RecipeParamDefinition,
@@ -66,6 +73,25 @@ const renderField = (
 					onCheckedChange={(checked) => onChange(key, checked)}
 				/>
 			);
+		case "select":
+			return (
+				<Select
+					name={key}
+					value={typeof value === "string" ? value : ""}
+					onValueChange={(next) => onChange(key, next)}
+				>
+					<SelectTrigger id={key} className="w-full">
+						<SelectValue placeholder={definition.placeholder} />
+					</SelectTrigger>
+					<SelectContent>
+						{definition.options?.map((option) => (
+							<SelectItem key={option.value} value={option.value}>
+								{option.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			);
 		case "number":
 			return (
 				<Input
@@ -118,7 +144,7 @@ export function ScreenParamsForm({
 	const [values, setValues] = useState<Record<string, unknown>>(() =>
 		buildInitialState(paramsSchema, initialValues),
 	);
-	const [initial] = useState(() =>
+	const [saved, setSaved] = useState(() =>
 		buildInitialState(paramsSchema, initialValues),
 	);
 
@@ -128,8 +154,8 @@ export function ScreenParamsForm({
 	);
 
 	const isDirty = useMemo(
-		() => JSON.stringify(values) !== JSON.stringify(initial),
-		[values, initial],
+		() => JSON.stringify(values) !== JSON.stringify(saved),
+		[values, saved],
 	);
 
 	const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
@@ -146,13 +172,14 @@ export function ScreenParamsForm({
 				if (result.fieldErrors) setFieldErrors(result.fieldErrors);
 				return;
 			}
+			setSaved(values);
 			setFormStatus("success");
 			setStatusMessage("Saved");
 		});
 	};
 
 	const handleReset = () => {
-		setValues(initial);
+		setValues(saved);
 		setFormStatus("idle");
 		setStatusMessage("");
 		setFieldErrors({});

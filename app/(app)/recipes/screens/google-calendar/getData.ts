@@ -14,6 +14,7 @@ import {
 	type HolidayCountry,
 } from "../color-calendar/holidays";
 import { googleCalendarFixture } from "./fixtures";
+import { sunTimes } from "./sun";
 
 // Mark dynamic so the renderer always re-evaluates "now" (caching of the actual
 // Google network calls is handled explicitly via unstable_cache below).
@@ -112,6 +113,8 @@ function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
 		merged.push({
 			...group[0],
 			colors,
+			endHour: Math.max(...group.map((g) => g.endHour)),
+			sources: group.flatMap((g) => g.sources),
 			isHoliday: group.every((g) => g.isHoliday),
 		});
 	}
@@ -136,6 +139,9 @@ function processDayEvents(events: CalendarEvent[]): CalendarEvent[] {
 				startEpoch: 0,
 				colors: [...new Set(holidays.flatMap((h) => h.colors))].slice(0, 2),
 				isHoliday: true,
+				startHour: 0,
+				endHour: 24,
+				sources: holidays.flatMap((h) => h.sources),
 			},
 			...merged.filter((e) => !isHoliday(e)),
 		];
@@ -157,6 +163,11 @@ export type CalendarEvent = {
 	colors: string[];
 	/** From a public-holiday calendar. */
 	isHoliday: boolean;
+	/** Local decimal hours within the event's first day (0 and 24 if all-day). */
+	startHour: number;
+	endHour: number;
+	/** Every calendar the event is on. `colors` stops at two; this does not. */
+	sources: CalendarLegendEntry[];
 };
 
 export type MonthCell = {
@@ -220,6 +231,12 @@ export type GoogleCalendarData = {
 	showWeekNumbers: boolean;
 	/** Calendars (with events) and their accent colour, for the legend. */
 	calendars: CalendarLegendEntry[];
+	/** The two days after `weekDays`, so Sunday can still show tomorrow. */
+	nextDays: WeekDay[];
+	/** Local decimal hours. */
+	nowHour: number;
+	sunrise: number;
+	sunset: number;
 };
 
 type GoogleCalendarParams = {
@@ -258,6 +275,8 @@ function timeLabel(zdt: Temporal.ZonedDateTime): string {
 	const t = zdt.toPlainTime();
 	return `${String(t.hour).padStart(2, "0")}.${String(t.minute).padStart(2, "0")}`;
 }
+
+const hourOf = (zdt: Temporal.ZonedDateTime) => zdt.hour + zdt.minute / 60;
 
 // ---- Pure date helpers (Temporal) ----
 
@@ -396,11 +415,17 @@ export function assembleCalendarPayload(
 					startEpoch: 0,
 					colors: [group.color],
 					isHoliday,
+					startHour: 0,
+					endHour: 24,
+					sources: [{ name: group.name, color: group.color }],
 				});
 			} else if (ev.start.dateTime) {
 				// Timed event.
 				const inst = Temporal.Instant.from(ev.start.dateTime);
 				const zdt = inst.toZonedDateTimeISO(TZ);
+				const end = ev.end.dateTime
+					? Temporal.Instant.from(ev.end.dateTime).toZonedDateTimeISO(TZ)
+					: zdt;
 				out.push({
 					dateStr: zdt.toPlainDate().toString(),
 					title,
@@ -409,6 +434,12 @@ export function assembleCalendarPayload(
 					startEpoch: inst.epochMilliseconds,
 					colors: [group.color],
 					isHoliday,
+					startHour: hourOf(zdt),
+					// Past midnight, the event fills the rest of its first day.
+					endHour: plainEq(zdt.toPlainDate(), end.toPlainDate())
+						? hourOf(end)
+						: 24,
+					sources: [{ name: group.name, color: group.color }],
 				});
 			}
 		}
@@ -468,7 +499,8 @@ function buildCalendarPayloadFetcher() {
 				rangeEndExclStr: args.rangeEndExclStr,
 			});
 		},
-		["google-calendar-payload"],
+		// Bump when the payload shape changes, or old entries outlive a deploy.
+		["google-calendar-payload-v2"],
 		{ revalidate: 300, tags: ["google-calendar"] },
 	);
 }
@@ -487,7 +519,8 @@ export default async function getData(
 			? true
 			: params.showWeekNumbers === true || params.showWeekNumbers === "true";
 
-	const today = Temporal.Now.plainDateISO(TZ);
+	const now = Temporal.Now.zonedDateTimeISO(TZ);
+	const today = now.toPlainDate();
 	const displayYear = today.year;
 	const displayMonth = today.month;
 
@@ -507,6 +540,7 @@ export default async function getData(
 	// Detail week: current Monday..Sunday.
 	const weekStart = mondayOf(today);
 	const weekEndExcl = weekStart.add({ days: 7 });
+	const lookaheadEndExcl = weekEndExcl.add({ days: 2 });
 
 	// Combined fetch window (month grid always contains the current week, but
 	// take the union defensively).
@@ -515,9 +549,9 @@ export default async function getData(
 			? monthGridStart
 			: weekStart;
 	const rangeEndExcl =
-		Temporal.PlainDate.compare(monthGridEndExcl, weekEndExcl) >= 0
+		Temporal.PlainDate.compare(monthGridEndExcl, lookaheadEndExcl) >= 0
 			? monthGridEndExcl
-			: weekEndExcl;
+			: lookaheadEndExcl;
 
 	// Holidays for every year the window touches (handles Dec/Jan spillover).
 	// Only DK is supported today; the `country` param is reserved for future use.
@@ -697,23 +731,29 @@ export default async function getData(
 			startEpoch: ev.startEpoch,
 			colors: ev.colors,
 			isHoliday: ev.isHoliday,
+			startHour: ev.startHour,
+			endHour: ev.endHour,
+			sources: ev.sources,
 		});
 		eventsByDate.set(ev.dateStr, list);
 	}
 
-	const weekDays: WeekDay[] = [];
-	for (let i = 0; i < 7; i++) {
+	const days: WeekDay[] = [];
+	for (let i = 0; i < 9; i++) {
 		const d = weekStart.add({ days: i });
 		const dateStr = d.toString();
 		const events = processDayEvents(eventsByDate.get(dateStr) ?? []);
-		weekDays.push({
+		days.push({
 			dateStr,
-			weekdayLabel: WEEKDAY_LABELS[i],
+			weekdayLabel: WEEKDAY_LABELS[i % 7],
 			dayNum: d.day,
 			...flagsFor(d),
 			events,
 		});
 	}
+
+	const sun = sunTimes(today.year, today.month, today.day);
+	const utcOffset = now.offsetNanoseconds / 3.6e12;
 
 	return {
 		connected,
@@ -726,7 +766,11 @@ export default async function getData(
 		nextMonthTitle,
 		nextMonthCells,
 		nextMonthWeeks,
-		weekDays,
+		weekDays: days.slice(0, 7),
+		nextDays: days.slice(7),
+		nowHour: hourOf(now),
+		sunrise: sun.rise + utcOffset,
+		sunset: sun.set + utcOffset,
 		spanningEvents,
 		weekNumber: today.weekOfYear ?? 0,
 		showWeekNumbers,

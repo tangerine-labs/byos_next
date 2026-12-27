@@ -1,10 +1,19 @@
-import { ink } from "../..";
-import { Art, Grain, serif, type } from "./art";
-import { allDayOf, clock, people, timed, type Week } from "./week";
+import { ink } from "../tokens";
+import { Grain, serif, type } from "./art";
+import {
+	allDayOf,
+	clock,
+	peopleOf,
+	shorten,
+	timed,
+	type Week,
+	type WeekEvent,
+	weekdays,
+} from "./week";
 
-const top = 214;
+const top = 236;
 const bottom = 1176;
-const from = 6;
+const from = 6.5;
 const to = 22.5;
 const left = 36;
 const column = 218;
@@ -27,7 +36,7 @@ function place(week: Week, day: number) {
 	const placed: { at: number; event: ReturnType<typeof timed>[number] }[] = [];
 	for (const event of timed(week, day)) {
 		const free = (placed.at(-1)?.at ?? 0) + rowHeight;
-		let at = Math.max(y(event.start), free);
+		let at = Math.max(top, y(event.start), free);
 		for (const [start, end] of bands) {
 			if (at + rowHeight <= start || at >= end) continue;
 			const above = start - rowHeight;
@@ -45,13 +54,28 @@ function place(week: Week, day: number) {
 	return placed;
 }
 
+const textWidth = column - 14;
+
+/** At most two lines; the rest is counted. */
+function allDayLines(events: WeekEvent[]): string[] {
+	const lines = events.map((e) => shorten(e.title, textWidth, 19, 0.47));
+	return lines.length <= 2 ? lines : [lines[0], `+${lines.length - 1} mere`];
+}
+
+function names(week: Week, event: WeekEvent): string {
+	const who = peopleOf(week, event);
+	return who.length > 2 && who.length === week.people.length
+		? "Alle"
+		: who.map((p) => p.name).join(" + ");
+}
+
 /** Big idea: the calendar is a window. Real daylight is the grid. */
 export function Daylight({ week }: { week: Week }) {
 	const rise = Math.max(top + 14, y(week.sunrise));
 	const set = Math.min(bottom + 24, y(week.sunset));
 	const step = Math.round((y(1) - y(0)) * (twilight / 3));
 	return (
-		<Art label="Daylight">
+		<>
 			<defs>
 				{[ink.white, ink.yellow].map((color) =>
 					[4, 8, 12].map((level) => (
@@ -65,7 +89,7 @@ export function Daylight({ week }: { week: Week }) {
 				)}
 			</defs>
 			<rect width="1600" height="1200" fill={ink.black} />
-			{week.days.map((day, d) => {
+			{weekdays(week).map((day, d) => {
 				const today = d === week.today;
 				const light = today ? ink.yellow : ink.white;
 				const x = d === 0 ? 0 : left + d * column;
@@ -103,16 +127,16 @@ export function Daylight({ week }: { week: Week }) {
 							<text y="140" style={type(24, 700)}>
 								{day.label}
 							</text>
-							{allDayOf(week, d).map((e, i) => (
-								<text key={e.title} y={168 + i * 22} style={type(19, 500, 88)}>
-									{e.title}
+							{allDayLines(allDayOf(week, d)).map((line, i) => (
+								<text key={line} y={168 + i * 22} style={type(19, 500, 88)}>
+									{line}
 								</text>
 							))}
 						</g>
 					</g>
 				);
 			})}
-			{week.days.map((day, d) =>
+			{weekdays(week).map((day, d) =>
 				place(week, d).map(({ at, event }) => {
 					const middle = at + rowHeight / 2;
 					const lit = middle > rise && middle < set;
@@ -134,13 +158,11 @@ export function Daylight({ week }: { week: Week }) {
 							<text y="18" style={type(18, 800, 88)}>
 								{clock(event.start)}
 								<tspan dx="8" style={{ fontWeight: 500 }}>
-									{event.who.map((p) => people[p].name).length > 3
-										? "Alle"
-										: event.who.map((p) => people[p].name).join(" + ")}
+									{shorten(names(week, event), textWidth - 56, 18, 0.48)}
 								</tspan>
 							</text>
 							<text y="40" style={type(24, 650, 88)}>
-								{event.title}
+								{shorten(event.title, textWidth, 24, 0.49)}
 							</text>
 						</g>
 					);
@@ -148,7 +170,7 @@ export function Daylight({ week }: { week: Week }) {
 			)}
 			<g
 				fill={ink.black}
-				stroke={ink.white}
+				stroke={week.today === 6 ? ink.yellow : ink.white}
 				strokeWidth="8"
 				style={{ paintOrder: "stroke", ...type(17, 700, 88) }}
 				textAnchor="end"
@@ -159,6 +181,6 @@ export function Daylight({ week }: { week: Week }) {
 					y={Math.min(set, 1190) - 12}
 				>{`Sol ned ${clock(week.sunset)}`}</text>
 			</g>
-		</Art>
+		</>
 	);
 }

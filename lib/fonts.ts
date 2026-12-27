@@ -56,6 +56,27 @@ export const inter = localFont({
 	style: "normal",
 });
 
+// Variable fonts for the calendar looks in components/eink/looks. They are only
+// downloaded by a page that uses them, and only the browser renderer has them.
+export const archivo = localFont({
+	src: "../public/fonts/Archivo-Variable.woff2",
+	variable: "--font-archivo",
+	preload: false,
+	display: "block",
+	weight: "100 900",
+	style: "normal",
+	declarations: [{ prop: "font-stretch", value: "62% 125%" }],
+});
+
+export const fraunces = localFont({
+	src: "../public/fonts/Fraunces-Variable.woff2",
+	variable: "--font-fraunces",
+	preload: false,
+	display: "block",
+	weight: "100 900",
+	style: "normal",
+});
+
 // Font variables organized by purpose
 export const fonts = {
 	sans: fontSans,
@@ -63,6 +84,8 @@ export const fonts = {
 	blockKie: blockKie,
 	geneva9: geneva9,
 	inter: inter,
+	archivo: archivo,
+	fraunces: fraunces,
 } as const;
 
 // Helper to get all font variables

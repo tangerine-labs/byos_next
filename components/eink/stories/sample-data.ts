@@ -53,6 +53,9 @@ export const sampleCalendar: GoogleCalendarData = {
 								startEpoch: 0,
 								colors: [ink.red],
 								isHoliday: true,
+								startHour: 0,
+								endHour: 0,
+								sources: [],
 							},
 						]
 					: []),
@@ -65,6 +68,9 @@ export const sampleCalendar: GoogleCalendarData = {
 								startEpoch: 1,
 								colors: [ink.black],
 								isHoliday: false,
+								startHour: 0,
+								endHour: 0,
+								sources: [],
 							},
 						]
 					: []),
@@ -77,6 +83,9 @@ export const sampleCalendar: GoogleCalendarData = {
 								startEpoch: 2,
 								colors: [ink.black, ink.blue],
 								isHoliday: false,
+								startHour: 0,
+								endHour: 0,
+								sources: [],
 							},
 						]
 					: []),
@@ -112,6 +121,10 @@ export const sampleCalendar: GoogleCalendarData = {
 			continuesAfter: false,
 		},
 	],
+	nextDays: [],
+	nowHour: 9,
+	sunrise: 4.5,
+	sunset: 21.75,
 	weekNumber: 23,
 	showWeekNumbers: true,
 	calendars: [

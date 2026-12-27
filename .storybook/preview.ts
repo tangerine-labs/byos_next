@@ -16,7 +16,6 @@ const preview: Preview = {
 					"Foundations",
 					"Components",
 					"Screens",
-					"Concepts",
 				],
 			},
 		},

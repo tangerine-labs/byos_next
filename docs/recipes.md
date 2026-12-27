@@ -91,7 +91,8 @@ export const definition: RecipeDefinition<typeof paramsSchema> = {
    `pnpm build`. To regenerate by hand, run `pnpm generate:recipes`.
 
 That's it. The recipe shows up in the sidebar, has a working parameter
-form (rendered from `paramsSchema`), and renders through the shared
+form (rendered from `paramsSchema`: strings, numbers, booleans, and `z.enum`
+as a dropdown labelled by `.meta({ options })`), and renders through the shared
 device-image pipeline. No `screens.json` to edit.
 
 ## Fetching Data
