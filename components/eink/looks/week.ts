@@ -65,6 +65,12 @@ export const nextEvent = (week: Week): WeekEvent | undefined =>
 		.filter((e) => !e.allDay && !isPast(week, e))
 		.sort((a, b) => a.day - b.day || a.start - b.start)[0];
 
+/** What to say about a day with nothing left to list. */
+export const nothingLeft = (week: Week, day: number) =>
+	day === week.today && timed(week, day).some((e) => isPast(week, e))
+		? "Ikke mere i dag"
+		: "Ingen planer";
+
 /**
  * Shorten text to a pixel width. SVG text cannot wrap or measure itself here,
  * so this uses an average glyph width as a share of the font size.
@@ -83,4 +89,21 @@ export function shorten(
 				.slice(0, max - 1)
 				.join("")
 				.trimEnd()}…`;
+}
+
+/** Break text into at most two lines between words, shortening the second. */
+export function wrap(
+	text: string,
+	width: number,
+	fontSize: number,
+	glyph = 0.5,
+): string[] {
+	const max = Math.max(1, Math.floor(width / (fontSize * glyph)));
+	if ([...text].length <= max) return [text];
+	const cut = text.slice(0, max + 1).lastIndexOf(" ");
+	if (cut < 1) return [shorten(text, width, fontSize, glyph)];
+	return [
+		text.slice(0, cut),
+		shorten(text.slice(cut + 1), width, fontSize, glyph),
+	];
 }

@@ -16,12 +16,23 @@ import { PanelContrast, PredictedMixes, SentAndPrinted } from "./real-panel-guid
 
 1. **Paper is a midtone, not white.** Next to the mat it is a mid grey, about a third as bright. An empty screen looks grey and heavy, not clean. Design as if printing on grey stock.
 2. **Yellow is the only light we have.** It is the one ink that reads brighter than the paper. Use it large, for the one thing that matters.
-3. **Green is not a colour here.** It prints as slate and is hard to tell from black, even side by side. In a 5px event bar it is hopeless. In the photo, three calendars appear to be green, and they look black.
+3. **Green needs area.** In a small swatch it prints as slate and is hard to tell from black. In a 5px event bar it is hopeless. In a large shape it is a clear dark teal (see below). In the photo, three calendars appear to be green, and they look black.
 4. **Blue is navy and red is rust.** Both are clear in a 20px swatch. In a thin bar blue sinks towards black: the black and blue stripes on the holidays barely show. Give colour area.
 5. **Black on yellow is the strongest pair, then black on paper.** Red on paper is the weakest dark-on-light pair, so do not use red for small text.
 6. **Hairlines survive.** The 1px grid and dotted lines are crisp. Pure ink at whole pixels is safe, so fine patterns are available to us.
 7. **Large black areas look good.** Today's block is warm, even and dense. Dark layouts suit this panel: with grey paper, they give up little.
 8. **The bottom third was empty.** A list that grows from the top leaves the panel's largest area as bare grey.
+
+## Seen later, with the calendar looks
+
+Five more photos in the same frame, one per look, in evening light. They show private events, so they are not in the repo.
+
+- **Yellow is brighter than paper**, by 13 to 30% where the two could be compared side by side. Paper was about 30 to 45% as bright as the mat.
+- **Large green shapes are teal and clearly not black.** Poster and Transit can use green for a person.
+- **Fine dither works.** Black dots on paper read as a light tone, and Daylight's three-step fade reads as dusk.
+- **The mat hides about 40px at the top.** Keep content below `safeTop` (`looks/art.tsx`). Backgrounds may bleed.
+- **Small swatches wash out.** A 20px yellow key looked pale; use 36px or more.
+- **Small slanted text is hard to read.** Transit now labels only shared events and the next one, upright.
 
 ## Contrast in the photo
 
@@ -31,7 +42,7 @@ Luminance ratio between text and background. Higher is easier to read. Ratios be
 
 ## Colours we might get by mixing
 
-Fine checkers of two inks should blend at reading distance. These are **predictions** from the measured inks. None has been checked on the panel. Note that green and white make grey, which argues against the 50% green tint in *Start here*.
+Fine checkers of two inks should blend at reading distance. These are **predictions** from the measured inks. Only black dots on paper and on yellow have been seen on the panel. Note that green and white make grey, which argues against the 50% green tint in *Start here*.
 
 <PredictedMixes />
 

@@ -9,52 +9,106 @@ import {
 	type Week,
 	type WeekEvent,
 	weekdays,
+	wrap,
 } from "./week";
 
-const top = 236;
+const top = 256;
 const bottom = 1176;
 const from = 6.5;
 const to = 22.5;
 const left = 36;
 const column = 218;
-const twilight = 0.75;
+const textWidth = column - 14;
 const rowHeight = 48;
+const extraLine = 24;
+const step = 14;
+const dusk = step * 3;
+/** Sunday's light also holds the sunrise and sunset labels. */
+const sunLabel = 30;
 
-const y = (hour: number) =>
-	Math.round(top + ((hour - from) / (to - from)) * (bottom - top));
+type Zone = { from: number; to: number; events: WeekEvent[] };
+type Placed = { at: number; time: string; who: string; title: string[] };
+
+/** Split a day at the sun: before sunrise, in daylight, after sunset. */
+const split = (week: Week, day: number) => {
+	const all = timed(week, day);
+	return [
+		all.filter((e) => e.start < week.sunrise),
+		all.filter((e) => e.start >= week.sunrise && e.start < week.sunset),
+		all.filter((e) => e.start >= week.sunset),
+	];
+};
 
 /**
- * Place events at their time, pushing down any that would overlap. Text on the
- * dithered dusk is unreadable, so it moves to the nearest side with room.
+ * Where the sun rises and sets on the page. Time is to scale until a part of
+ * the day needs more room for its events; then the horizon moves, so an event
+ * is never on the wrong side of it.
  */
-function place(week: Week, day: number) {
-	const dusk = y(twilight) - y(0);
-	const bands = [
-		[y(week.sunrise) - dusk, y(week.sunrise)],
-		[y(week.sunset), y(week.sunset) + dusk],
-	];
-	const placed: { at: number; event: ReturnType<typeof timed>[number] }[] = [];
-	for (const event of timed(week, day)) {
-		const free = (placed.at(-1)?.at ?? 0) + rowHeight;
-		let at = Math.max(top, y(event.start), free);
-		for (const [start, end] of bands) {
-			if (at + rowHeight <= start || at >= end) continue;
-			const above = start - rowHeight;
-			const nearAbove = at - above < end - at;
-			at = nearAbove && above >= free ? above : end + 2;
-		}
-		placed.push({ event, at });
-	}
-	// If the evening overflows, push the tail back up.
-	let limit = bottom - rowHeight;
+function horizon(week: Week) {
+	const y = (hour: number) =>
+		Math.round(top + ((hour - from) / (to - from)) * (bottom - top));
+	const parts = weekdays(week).map((_, d) => split(week, d));
+	const need = [0, 1, 2].map(
+		(i) => Math.max(...parts.map((p) => p[i].length)) * rowHeight,
+	);
+	const before = need[0] && need[0] + dusk;
+	const after = need[2] && need[2] + dusk;
+	const light = need[1] + 2 * sunLabel;
+	// Too much for the page: everyone gives up the same share.
+	const squeeze = Math.min(1, (bottom - top) / (before + light + after));
+	const rise = Math.max(top + step, y(week.sunrise), top + before * squeeze);
+	const set = Math.min(bottom + 24, y(week.sunset), bottom - after * squeeze);
+	const missing = Math.max(0, light * squeeze - (set - rise));
+	// Daylight takes what it lacks from the night with room to spare.
+	const spare = Math.max(0, rise - top - Math.max(step, before * squeeze));
+	const up = Math.min(missing, spare);
+	return {
+		rise: Math.round(rise - up),
+		set: Math.round(set + (missing - up)),
+	};
+}
+
+/** Place events at their time, moving only those that would overlap. */
+function place(week: Week, zone: Zone, y: (hour: number) => number): Placed[] {
+	const room = zone.to - zone.from;
+	const capacity = Math.max(1, Math.floor(room / rowHeight));
+	const fits = zone.events.length <= capacity;
+	const shown = fits ? zone.events : zone.events.slice(0, capacity - 1);
+	const items = shown.map((e) => ({
+		start: y(e.start),
+		time: clock(e.start),
+		who: names(week, e),
+		full: e.title,
+		title: wrap(e.title, textWidth, 24, 0.49),
+	}));
+	if (!fits)
+		items.push({
+			start: zone.to,
+			time: "",
+			who: "",
+			full: "",
+			title: [`+${zone.events.length - shown.length} mere`],
+		});
+	const height = (lines: string[]) =>
+		rowHeight + (lines.length - 1) * extraLine;
+	const total = () => items.reduce((sum, i) => sum + height(i.title), 0);
+	// Second lines are a luxury; the last ones go first.
+	for (const item of [...items].reverse())
+		if (total() > room && item.title.length > 1)
+			item.title = [shorten(item.full, textWidth, 24, 0.49)];
+	let free = zone.from;
+	const placed = items.map(({ start, time, who, title }) => {
+		const at = Math.max(free, start);
+		free = at + height(title);
+		return { at, time, who, title };
+	});
+	let limit = zone.to;
 	for (const item of [...placed].reverse()) {
-		item.at = Math.min(item.at, limit);
-		limit = item.at - rowHeight;
+		item.at = Math.min(item.at, limit - height(item.title));
+		limit = item.at;
 	}
 	return placed;
 }
-
-const textWidth = column - 14;
 
 /** At most two lines; the rest is counted. */
 function allDayLines(events: WeekEvent[]): string[] {
@@ -71,9 +125,14 @@ function names(week: Week, event: WeekEvent): string {
 
 /** Big idea: the calendar is a window. Real daylight is the grid. */
 export function Daylight({ week }: { week: Week }) {
-	const rise = Math.max(top + 14, y(week.sunrise));
-	const set = Math.min(bottom + 24, y(week.sunset));
-	const step = Math.round((y(1) - y(0)) * (twilight / 3));
+	const { rise, set } = horizon(week);
+	const scale = (hours: [number, number], pixels: [number, number]) => {
+		const length = Math.max(0.1, hours[1] - hours[0]);
+		return (hour: number) =>
+			Math.round(
+				pixels[0] + ((hour - hours[0]) / length) * (pixels[1] - pixels[0]),
+			);
+	};
 	return (
 		<>
 			<defs>
@@ -119,16 +178,16 @@ export function Daylight({ week }: { week: Week }) {
 							transform={`translate(${left + d * column + 10} 0)`}
 						>
 							<text
-								y="104"
+								y="126"
 								style={{ fontFamily: serif, fontSize: 92, fontWeight: 500 }}
 							>
 								{day.date}
 							</text>
-							<text y="140" style={type(24, 700)}>
+							<text y="160" style={type(24, 700)}>
 								{day.label}
 							</text>
 							{allDayLines(allDayOf(week, d)).map((line, i) => (
-								<text key={line} y={168 + i * 22} style={type(19, 500, 88)}>
+								<text key={line} y={186 + i * 22} style={type(19, 500, 88)}>
 									{line}
 								</text>
 							))}
@@ -136,38 +195,65 @@ export function Daylight({ week }: { week: Week }) {
 					</g>
 				);
 			})}
-			{weekdays(week).map((day, d) =>
-				place(week, d).map(({ at, event }) => {
-					const middle = at + rowHeight / 2;
-					const lit = middle > rise && middle < set;
-					const ground = lit
-						? d === week.today
-							? ink.yellow
-							: ink.white
-						: ink.black;
-					return (
+			{weekdays(week).map((day, d) => {
+				const [night, light, evening] = split(week, d);
+				const inset = d === 6 ? sunLabel : 0;
+				const zones = [
+					{
+						lit: false,
+						items: place(
+							week,
+							{ from: top, to: rise - dusk, events: night },
+							scale([from, week.sunrise], [top, rise]),
+						),
+					},
+					{
+						lit: true,
+						items: place(
+							week,
+							{
+								from: rise + 4 + inset,
+								to: Math.min(set, bottom) - 4 - inset,
+								events: light,
+							},
+							scale([week.sunrise, week.sunset], [rise, set]),
+						),
+					},
+					{
+						lit: false,
+						items: place(
+							week,
+							{ from: set + dusk, to: bottom + 8, events: evening },
+							scale([week.sunset, to], [set, bottom]),
+						),
+					},
+				];
+				return zones.map(({ lit, items }, zone) =>
+					items.map(({ at, time, who, title }, i) => (
 						<g
-							key={day.label + event.title + event.start}
+							key={`${day.label}${zone}-${i}`}
 							transform={`translate(${left + d * column + 10} ${at})`}
 							fill={lit ? ink.black : ink.white}
-							stroke={ground}
-							strokeWidth="8"
-							strokeLinejoin="round"
-							style={{ paintOrder: "stroke" }}
 						>
 							<text y="18" style={type(18, 800, 88)}>
-								{clock(event.start)}
+								{time}
 								<tspan dx="8" style={{ fontWeight: 500 }}>
-									{shorten(names(week, event), textWidth - 56, 18, 0.48)}
+									{shorten(who, textWidth - 56, 18, 0.48)}
 								</tspan>
 							</text>
-							<text y="40" style={type(24, 650, 88)}>
-								{shorten(event.title, textWidth, 24, 0.49)}
-							</text>
+							{title.map((line, n) => (
+								<text
+									key={line}
+									y={40 + n * extraLine}
+									style={type(24, 650, 88)}
+								>
+									{line}
+								</text>
+							))}
 						</g>
-					);
-				}),
-			)}
+					)),
+				);
+			})}
 			<g
 				fill={ink.black}
 				stroke={week.today === 6 ? ink.yellow : ink.white}

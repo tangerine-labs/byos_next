@@ -10,12 +10,14 @@ import {
 	sampleWeek,
 	summerWeek,
 	sundayWeek,
+	twoPeopleWeek,
 } from "./sample-week";
 
 const weeks = {
 	Friday: sampleWeek,
 	Monday: mondayWeek,
 	"Sunday night": sundayWeek,
+	"Two people": twoPeopleWeek,
 	June: summerWeek,
 	Packed: packedWeek,
 	"All-day only": quietWeek,

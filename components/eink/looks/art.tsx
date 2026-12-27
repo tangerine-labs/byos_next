@@ -1,5 +1,11 @@
 import type { CSSProperties } from "react";
 
+/**
+ * A frame's mat can cover the panel's edge; ours hides about 40px at the top.
+ * Only backgrounds may go above this line.
+ */
+export const safeTop = 48;
+
 /** Loaded by lib/fonts.ts in the app and .storybook/preview.css in Storybook. */
 export const sans = "archivo, sans-serif";
 export const serif = "fraunces, serif";

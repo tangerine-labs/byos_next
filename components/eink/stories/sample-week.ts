@@ -103,6 +103,22 @@ export const mondayWeek: Week = { ...sampleWeek, today: 0, now: 6 };
 /** Sunday night: the only plans left are next week's. */
 export const sundayWeek: Week = { ...sampleWeek, today: 6, now: 21 };
 
+/** Two people, one of them green, on a Sunday afternoon with long titles. */
+export const twoPeopleWeek: Week = {
+	...sampleWeek,
+	today: 6,
+	now: 12,
+	people: [
+		{ id: "alma", name: "Alma", color: ink.yellow },
+		{ id: "nora", name: "Nora", color: ink.green },
+	],
+	events: sampleWeek.events.map((e) => ({
+		...e,
+		title: e.title === "Skating" ? "Skating with Freja & Otto" : e.title,
+		who: [...new Set(e.who.map((id) => (id === "alma" ? "alma" : "nora")))],
+	})),
+};
+
 /** No plans and no people. */
 export const emptyWeek: Week = { ...sampleWeek, people: [], events: [] };
 

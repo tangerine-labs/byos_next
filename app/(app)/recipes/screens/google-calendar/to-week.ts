@@ -46,6 +46,13 @@ function toPeople(days: WeekDay[]): Person[] {
 		.sort((a, b) => printedLight(b.color) - printedLight(a.color));
 }
 
+/** "Week 52 of 2026": some calendars exist to say this, and the looks do too. */
+const isWeekNumber = (e: WeekEvent) =>
+	e.allDay === true &&
+	/^(week|uge|vecka|uke|woche|kw)\.? \d{1,2}(,? ?(of|af|av|\/)? ?\d{4})?$/i.test(
+		e.title.trim(),
+	);
+
 /** Reshape the recipe's data for the looks in components/eink/looks. */
 export function toWeek(data: GoogleCalendarData): Week {
 	const days = [...data.weekDays, ...data.nextDays];
@@ -92,6 +99,6 @@ export function toWeek(data: GoogleCalendarData): Week {
 		sunrise: data.sunrise,
 		sunset: data.sunset,
 		people,
-		events: [...spans, ...events],
+		events: [...spans, ...events].filter((e) => !isWeekNumber(e)),
 	};
 }

@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { ink } from "../tokens";
-import { Grain, serif, type } from "./art";
+import { Grain, safeTop, serif, type } from "./art";
 import {
 	allDayOf,
 	clock,
 	isPast,
+	nothingLeft,
 	peopleOf,
 	shorten,
 	timed,
@@ -13,9 +14,9 @@ import {
 	weekdays,
 } from "./week";
 
-const cell = 216;
-const left = 44;
-const top = 44;
+const cell = 208;
+const left = 72;
+const top = safeTop + 40;
 const parts = [
 	{ name: "Morgen", until: 11 },
 	{ name: "Middag", until: 15 },
@@ -111,13 +112,7 @@ function agenda(week: Week, day: number) {
 	const lines = timed(week, day)
 		.filter((e) => day > week.today || !isPast(week, e))
 		.map((e) => ({ time: clock(e.start), title: shorten(e.title, 320, 23) }));
-	if (lines.length === 0)
-		return [
-			{
-				time: "",
-				title: day === week.today ? "Ikke mere i dag" : "Ingen planer",
-			},
-		];
+	if (lines.length === 0) return [{ time: "", title: nothingLeft(week, day) }];
 	if (lines.length <= 5) return lines;
 	return [
 		...lines.slice(0, 4),
@@ -132,7 +127,7 @@ export function Poster({ week }: { week: Week }) {
 	const count =
 		shown.filter((e) => !e.allDay).length +
 		new Set(shown.filter((e) => e.allDay).map((e) => e.title)).size;
-	const keyWidth = Math.min(150, 600 / Math.max(1, week.people.length));
+	const keyWidth = Math.min(210, 600 / Math.max(1, week.people.length));
 	const list = [week.today, week.today + 1].filter((d) => d < week.days.length);
 	return (
 		<>
@@ -151,7 +146,12 @@ export function Poster({ week }: { week: Week }) {
 									height={cell * 4}
 									fill="url(#today-ground)"
 								/>
-								<rect y={cell * 4} width={cell} height="48" fill={ink.black} />
+								<rect
+									y={cell * 4}
+									width={cell - 12}
+									height="48"
+									fill={ink.black}
+								/>
 							</>
 						)}
 						{parts.map((part, row) => {
@@ -175,7 +175,7 @@ export function Poster({ week }: { week: Week }) {
 			})}
 			<g transform={`translate(${left} 1016)`}>
 				<text
-					y="66"
+					y="58"
 					style={{
 						fontFamily: serif,
 						fontSize: 92,
@@ -185,14 +185,14 @@ export function Poster({ week }: { week: Week }) {
 				>
 					{week.label || week.month}
 				</text>
-				<text y="112" style={type(20, 500)}>
+				<text y="110" style={type(22, 500)}>
 					{count === 0 ? "En stille uge" : `${count} begivenheder`}
 				</text>
 				{week.people.slice(0, 5).map((p, i) => (
-					<g key={p.id} transform={`translate(${i * keyWidth} 140)`}>
-						<rect y="-16" width="20" height="20" fill={p.color} />
-						<text x="28" y="1" style={type(20, 650)}>
-							{shorten(p.name, keyWidth - 40, 20, 0.54)}
+					<g key={p.id} transform={`translate(${i * keyWidth} 150)`}>
+						<rect y="-24" width="36" height="36" fill={p.color} />
+						<text x="46" y="3" style={type(24, 650)}>
+							{shorten(p.name, keyWidth - 54, 24, 0.54)}
 						</text>
 					</g>
 				))}

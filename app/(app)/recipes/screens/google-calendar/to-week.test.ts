@@ -107,6 +107,23 @@ test("repeats a spanning event on every day it covers", () => {
 	]);
 });
 
+test("leaves out week-number events, but not plans that mention a week", () => {
+	const allDay = { allDay: true };
+	const titles = ["Week 52 of 2026", "Uge 52", "Uge 42 hos farmor"];
+	const week = toWeek(
+		data([
+			day(0, [
+				...titles.map((t) => calendarEvent(t, [holidays], allDay)),
+				calendarEvent("Week 3", [alma]),
+			]),
+		]),
+	);
+	expect(week.events.map((e) => e.title)).toEqual([
+		"Uge 42 hos farmor",
+		"Week 3",
+	]);
+});
+
 test("sun times match the almanac for Copenhagen within three minutes", () => {
 	const winter = sunTimes(2026, 12, 25);
 	expect(Math.abs(winter.rise - (7 + 38 / 60))).toBeLessThan(0.05);

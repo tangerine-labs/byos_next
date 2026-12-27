@@ -2,6 +2,7 @@ import { ink } from "../tokens";
 import { serif, type } from "./art";
 import {
 	clock,
+	isPast,
 	shorten,
 	timed,
 	type Week,
@@ -64,17 +65,26 @@ function layout(week: Week) {
 	const gap = Math.min(190, Math.floor(600 / Math.max(1, ahead)));
 	const todayBase = 1140 - ahead * gap;
 	const events = weekdays(week).map((_, d) => timed(week, d));
-	const todayLabels = labels(events[week.today], week.today > 2 ? 3 : 4);
-	const rowsUsed = Math.max(0, ...todayLabels.map((l) => l.row)) + 1;
+	const past = week.today;
 	const rise = Math.min(104, gap * 0.52);
 	const todayRise = Math.min(104, rise + 30);
-	// Today's labels need clear ground between its peaks and yesterday.
-	const lastPast = todayBase - todayRise * tallest - 24 - rowsUsed * labelRow;
-	const past = week.today;
-	const pastGap = past > 1 ? Math.min(84, (lastPast - 240) / (past - 1)) : 0;
+	// Today's labels need clear ground between its peaks and yesterday, and
+	// the days before need room below the month.
+	const highest = 232;
+	const clear = todayBase - todayRise * tallest - 24;
+	const lastPastMin = highest + Math.max(0, past - 1) * 30;
+	const rows = Math.floor((clear - lastPastMin) / labelRow);
+	const todayLabels = labels(
+		events[week.today],
+		Math.max(1, Math.min(3, rows)),
+	);
+	const rowsUsed = Math.max(0, ...todayLabels.map((l) => l.row)) + 1;
+	const lastPast = clear - rowsUsed * labelRow;
+	const pastGap =
+		past > 1 ? Math.min(84, (lastPast - highest) / (past - 1)) : 0;
 	const pastRise = Math.max(
 		20,
-		Math.min(104, (lastPast - (past - 1) * pastGap - 165) / tallest),
+		Math.min(104, (lastPast - (past - 1) * pastGap - 197) / tallest),
 	);
 	return weekdays(week).map((day, d) => {
 		const base = Math.round(
@@ -118,8 +128,12 @@ function daySummary({ events, labels: shown }: Ridge): string {
 export function Ridgeline({ week }: { week: Week }) {
 	const ridges = layout(week);
 	const summit = ridges
-		.filter(({ d }) => d >= week.today)
-		.sort((a, b) => b.events.length - a.events.length || a.d - b.d)[0];
+		.map(({ d, label, events }) => ({
+			d,
+			label: d === week.today ? "i dag" : label.toLowerCase(),
+			left: events.filter((e) => !isPast(week, e)).length,
+		}))
+		.sort((a, b) => b.left - a.left || a.d - b.d)[0];
 	const fill = (d: number) =>
 		d < week.today ? ink.black : d === week.today ? ink.yellow : ink.white;
 
@@ -128,7 +142,7 @@ export function Ridgeline({ week }: { week: Week }) {
 			<rect width="1600" height="1200" fill={ink.white} />
 			<text
 				x="36"
-				y="118"
+				y="150"
 				style={{
 					fontFamily: serif,
 					fontSize: 116,
@@ -138,12 +152,12 @@ export function Ridgeline({ week }: { week: Week }) {
 			>
 				{week.month}
 			</text>
-			<text x="1564" y="64" textAnchor="end" style={type(30, 700)}>
+			<text x="1564" y="96" textAnchor="end" style={type(30, 700)}>
 				{week.label}
 			</text>
-			<text x="1564" y="102" textAnchor="end" style={type(26, 500)}>
-				{summit.events.length > 0
-					? `Næste top: ${summit.label.toLowerCase()}, ${summit.events.length} ting`
+			<text x="1564" y="134" textAnchor="end" style={type(26, 500)}>
+				{summit.left > 0
+					? `Næste top: ${summit.label}, ${summit.left} ting`
 					: "Fladt land resten af ugen"}
 			</text>
 			{ridges.map((ridge) => {

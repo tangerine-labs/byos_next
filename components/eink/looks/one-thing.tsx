@@ -5,6 +5,7 @@ import {
 	clock,
 	isPast,
 	nextEvent,
+	nothingLeft,
 	peopleOf,
 	shorten,
 	timed,
@@ -42,10 +43,10 @@ export function OneThing({ week }: { week: Week }) {
 				height="1200"
 				fill={isToday || wholeDay ? ink.yellow : ink.white}
 			/>
-			<text x="36" y="74" style={type(40, 700)}>
+			<text x="36" y="96" style={type(40, 700)}>
 				{next ? when(next.day) : week.label}
 			</text>
-			<text x="1564" y="74" textAnchor="end" style={type(40, 500)}>
+			<text x="1564" y="96" textAnchor="end" style={type(40, 500)}>
 				{next &&
 					shorten(
 						peopleOf(week, next)
@@ -57,7 +58,7 @@ export function OneThing({ week }: { week: Week }) {
 			</text>
 			<text
 				x="800"
-				y="628"
+				y="648"
 				textAnchor="middle"
 				textLength="1540"
 				lengthAdjust="spacingAndGlyphs"
@@ -65,7 +66,7 @@ export function OneThing({ week }: { week: Week }) {
 			>
 				{next ? clock(next.start) : wholeDay ? "I DAG" : "Fri"}
 			</text>
-			<text x="30" y="816" style={type(titleSize, 800, 92)}>
+			<text x="30" y="828" style={type(titleSize, 800, 92)}>
 				{shorten(title, 1528, titleSize, 0.54)}
 			</text>
 			<rect y="880" width="1600" height="320" fill={ink.black} />
@@ -92,7 +93,7 @@ export function OneThing({ week }: { week: Week }) {
 							<text y="984" style={type(28, 500, 92)}>
 								{next?.day === d || (wholeDay && d === week.today)
 									? "Ikke andet"
-									: "Ingen planer"}
+									: nothingLeft(week, d)}
 							</text>
 						)}
 						{lines.slice(0, shown).map((line, n) => (
