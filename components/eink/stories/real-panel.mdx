@@ -55,6 +55,8 @@ Fine checkers of two inks should blend at reading distance. These are **predicti
 
 ## Previewing with real colours
 
+The recipe page in the dashboard shows Inky panels in these colours by default, through `PanelInks` (`panel-inks.tsx`).
+
 Wrap a 1600×1200 screen in `PanelPreview` (`stories/panel-preview.tsx`). `evening` uses the measured inks, `daylight` is an estimate with 2.2 times the light, and `file` shows the hex values we send.
 
 For the exact pixels a device would get, run `scripts/eink-proof.ts` while Storybook is running. It writes the device PNG and a copy in measured ink.

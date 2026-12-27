@@ -4,6 +4,7 @@ export * from "./legend";
 export * from "./month-grid";
 export * from "./notice";
 export * from "./panel";
+export * from "./panel-inks";
 export * from "./screen";
 export * from "./screen-header";
 export * from "./span-block";

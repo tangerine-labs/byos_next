@@ -68,7 +68,7 @@ export const definition: RecipeDefinition<
 > = {
 	meta: {
 		slug: "google-calendar",
-		title: "Google Calendar",
+		title: "Google Calendar by Tangerine Labs",
 		description:
 			"Your Google Calendar: a small month overview (heavier outline = weekends, vacation and Danish holidays) plus a Monday-first week view listing each day's events. Connect via the dashboard. Designed for 1600×1200 (Inky Impression 13.3); scales to any panel.",
 		published: true,
@@ -79,6 +79,7 @@ export const definition: RecipeDefinition<
 		createdAt: "2026-06-04T00:00:00Z",
 		updatedAt: "2026-06-04T00:00:00Z",
 		renderSettings: { supersample: true, applyEdgeSnap: false },
+		previewModel: "inky_impression_13_3",
 	},
 	paramsSchema,
 	dataSchema,

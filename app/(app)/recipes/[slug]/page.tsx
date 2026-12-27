@@ -33,6 +33,7 @@ import {
 	renderLiquidRecipe,
 } from "@/lib/recipes/liquid-renderer";
 import { getRendererType } from "@/lib/recipes/render/rasterize";
+import { getRenderScale } from "@/lib/recipes/render/settings";
 import { resolveReactRecipe } from "@/lib/recipes/runtime/react";
 import { zodObjectToParamDefinitions } from "@/lib/recipes/zod-form";
 import { listModels, listPalettes } from "@/lib/trmnl/registry";
@@ -394,6 +395,8 @@ export default async function RecipePage({
 					<RecipePreviewStage
 						slug={slug}
 						isPortrait={isPortrait}
+						defaultModelName={meta.previewModel}
+						reactRenderScale={getRenderScale(meta.renderSettings)}
 						trmnlModels={trmnlModels}
 						trmnlPalettes={trmnlPalettes}
 						deviceNode={<EmptyState>Device preview unavailable</EmptyState>}

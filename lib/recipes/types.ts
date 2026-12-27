@@ -30,6 +30,8 @@ export type RecipeMeta = {
 	createdAt?: string;
 	updatedAt?: string;
 	renderSettings?: RecipeRenderSettings;
+	/** TRMNL model the recipe page previews first. Defaults to the TRMNL OG. */
+	previewModel?: string;
 	/**
 	 * Hides the recipe from the catalog and parameter form. Used for built-ins
 	 * like `not-found` whose props are injected by the runtime, not by users.

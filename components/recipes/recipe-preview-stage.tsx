@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceFrame } from "@/components/common/device-frame";
 import { ScreenPreviewImage } from "@/components/common/screen-preview-image";
+import type { PanelLight } from "@/components/eink/panel";
+import { PanelInks } from "@/components/eink/panel-inks";
 import { Label } from "@/components/ui/label";
 import {
 	Select,
@@ -20,6 +22,14 @@ import { DEFAULT_MODEL_NAME } from "@/lib/trmnl/types";
 import { cn } from "@/lib/utils";
 
 type FormatKey = "device" | "react";
+
+type ColourMode = PanelLight | "file";
+
+const COLOUR_MODE_LABELS: Record<ColourMode, string> = {
+	evening: "Panel, evening light",
+	daylight: "Panel, daylight",
+	file: "Original file colours",
+};
 
 type PreviewModel = {
 	name: string;
@@ -51,6 +61,8 @@ interface RecipePreviewStageProps {
 	devicePipeline?: ReactNode;
 	reactPipeline?: ReactNode;
 	defaultFormat?: FormatKey;
+	/** Model selected first, if the registry has it. */
+	defaultModelName?: string;
 	/** When provided, a model selector drives device / React preview resolution. */
 	trmnlModels?: PreviewModel[];
 	trmnlPalettes?: PreviewPalette[];
@@ -59,6 +71,8 @@ interface RecipePreviewStageProps {
 	 * recipes: `/recipes/.../preview` only exists for React components).
 	 */
 	simulateReactPreviewInIframe?: boolean;
+	/** The preview page draws supersampled recipes this many times larger. */
+	reactRenderScale?: number;
 }
 
 const FORMAT_LABELS: Record<FormatKey, string> = {
@@ -74,9 +88,11 @@ export function RecipePreviewStage({
 	devicePipeline,
 	reactPipeline,
 	defaultFormat = "device",
+	defaultModelName = DEFAULT_MODEL_NAME,
 	trmnlModels,
 	trmnlPalettes,
 	simulateReactPreviewInIframe = true,
+	reactRenderScale = 1,
 }: RecipePreviewStageProps) {
 	const router = useRouter();
 	const [format, setFormat] = useState<FormatKey>(defaultFormat);
@@ -91,13 +107,14 @@ export function RecipePreviewStage({
 			),
 		[trmnlModels],
 	);
-	const [modelName, setModelName] = useState<string>(() => {
-		if (!sortedModels.length) return DEFAULT_MODEL_NAME;
-		const preferred = sortedModels.find((m) => m.name === DEFAULT_MODEL_NAME);
-		return preferred?.name ?? sortedModels[0].name;
-	});
 	const initialModel =
-		sortedModels.find((m) => m.name === DEFAULT_MODEL_NAME) ?? sortedModels[0];
+		sortedModels.find((m) => m.name === defaultModelName) ??
+		sortedModels.find((m) => m.name === DEFAULT_MODEL_NAME) ??
+		sortedModels[0];
+	const [modelName, setModelName] = useState<string>(
+		initialModel?.name ?? DEFAULT_MODEL_NAME,
+	);
+	const [colourMode, setColourMode] = useState<ColourMode>("evening");
 	const [paletteId, setPaletteId] = useState<string>(() =>
 		chooseDefaultPaletteId(initialModel ?? null),
 	);
@@ -129,6 +146,13 @@ export function RecipePreviewStage({
 	const selectedPalette = modelPalettes.find(
 		(palette) => palette.id === selectedPaletteId,
 	);
+
+	// The inks were measured on an Inky panel, which is sent pure ink colours.
+	// The filter only maps those correctly.
+	const hasPanelColours =
+		selectedModel?.name.startsWith("inky_") === true &&
+		selectedPaletteId === "color-6a";
+	const showPanelColours = hasPanelColours && colourMode !== "file";
 
 	const simWidth =
 		selectedModel != null
@@ -242,6 +266,7 @@ export function RecipePreviewStage({
 					src={devicePreviewSrc}
 					alt={`${selectedModel.label} ${FORMAT_LABELS[activeKey]} preview`}
 					className="absolute inset-0"
+					smooth={showPanelColours}
 				/>
 			);
 		}
@@ -263,9 +288,9 @@ export function RecipePreviewStage({
 						src={reactPreviewSrc}
 						className="origin-top-left border-0 bg-background"
 						style={{
-							width: simWidth,
-							height: simHeight,
-							transform: `scale(${reactPreviewScale})`,
+							width: simWidth * reactRenderScale,
+							height: simHeight * reactRenderScale,
+							transform: `scale(${reactPreviewScale / reactRenderScale})`,
 							opacity: reactPreviewLoading ? 0 : 1,
 							transition: "opacity 150ms",
 						}}
@@ -372,6 +397,36 @@ export function RecipePreviewStage({
 								</Select>
 							</div>
 						)}
+
+						{hasPanelColours && (
+							<div className="flex items-center">
+								<Label htmlFor="recipe-preview-colours" className="sr-only">
+									Preview colours
+								</Label>
+								<Select
+									value={colourMode}
+									onValueChange={(value) => setColourMode(value as ColourMode)}
+								>
+									<SelectTrigger
+										id="recipe-preview-colours"
+										size="sm"
+										className={cn(
+											toolbarSelectClass,
+											"w-[min(100vw-2rem,190px)] sm:w-[190px]",
+										)}
+									>
+										<SelectValue placeholder="Colours" />
+									</SelectTrigger>
+									<SelectContent>
+										{Object.entries(COLOUR_MODE_LABELS).map(([key, label]) => (
+											<SelectItem key={key} value={key}>
+												{label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						)}
 					</div>
 				)}
 
@@ -440,7 +495,13 @@ export function RecipePreviewStage({
 						portrait={screenAspectRatio ? false : isPortrait}
 						screenAspectRatio={screenAspectRatio}
 					>
-						{stageContent}
+						{showPanelColours ? (
+							<PanelInks light={colourMode} className="absolute inset-0">
+								{stageContent}
+							</PanelInks>
+						) : (
+							stageContent
+						)}
 					</DeviceFrame>
 				</div>
 			</div>

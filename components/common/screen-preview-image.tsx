@@ -12,6 +12,8 @@ interface ScreenPreviewImageProps {
 	loading?: "eager" | "lazy";
 	fetchPriority?: "high" | "low" | "auto";
 	className?: string;
+	/** Blend pixels when scaled, as the eye does at reading distance. */
+	smooth?: boolean;
 }
 
 export function ScreenPreviewImage({
@@ -22,6 +24,7 @@ export function ScreenPreviewImage({
 	loading = "lazy",
 	fetchPriority = "auto",
 	className,
+	smooth = false,
 }: ScreenPreviewImageProps) {
 	const imgRef = useRef<HTMLImageElement>(null);
 	const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
@@ -58,7 +61,7 @@ export function ScreenPreviewImage({
 					isLoading ? "opacity-0" : "opacity-100",
 					className,
 				)}
-				style={{ imageRendering: "pixelated" }}
+				style={{ imageRendering: smooth ? "auto" : "pixelated" }}
 				onLoad={() => setLoadedSrc(src)}
 				onError={() => setLoadedSrc(src)}
 			/>
