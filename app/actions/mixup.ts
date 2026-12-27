@@ -8,6 +8,7 @@ import {
 	withUserScopeTransaction,
 } from "@/lib/database/scoped-db";
 import { checkDbConnection } from "@/lib/database/utils";
+import { isReactRecipe } from "@/lib/recipes/registry";
 import type { Mixup, MixupSlot, Recipe } from "@/lib/types";
 
 /**
@@ -288,5 +289,9 @@ export async function fetchRecipes(): Promise<Recipe[]> {
 		scopedDb.selectFrom("recipes").selectAll().orderBy("name", "asc").execute(),
 	);
 
-	return recipes as unknown as Recipe[];
+	// The boot-time seed never deletes rows, so built-in recipes that have been
+	// removed from the code are still in the table. Don't offer them.
+	return (recipes as unknown as Recipe[]).filter(
+		(recipe) => recipe.type !== "react" || isReactRecipe(recipe.slug),
+	);
 }

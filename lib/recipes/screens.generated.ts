@@ -8,9 +8,6 @@ export const reactRecipeLoaders: Record<string, RecipeModuleLoader> = {
 		import("../../app/(app)/recipes/screens/bitcoin-price/bitcoin-price"),
 	"bitmap-patterns": () =>
 		import("../../app/(app)/recipes/screens/bitmap-patterns/bitmap-patterns"),
-	calendar: () => import("../../app/(app)/recipes/screens/calendar/calendar"),
-	"color-calendar": () =>
-		import("../../app/(app)/recipes/screens/color-calendar/color-calendar"),
 	"google-calendar": () =>
 		import("../../app/(app)/recipes/screens/google-calendar/google-calendar"),
 	"hacker-news": () =>
@@ -39,8 +36,6 @@ export const reactRecipeSlugs = [
 	"album",
 	"bitcoin-price",
 	"bitmap-patterns",
-	"calendar",
-	"color-calendar",
 	"google-calendar",
 	"hacker-news",
 	"local-news",

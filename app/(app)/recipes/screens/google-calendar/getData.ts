@@ -9,11 +9,8 @@ import {
 	listEvents,
 } from "@/lib/integrations/google-calendar";
 import { Temporal } from "@/lib/temporal";
-import {
-	getHolidayDates,
-	type HolidayCountry,
-} from "../color-calendar/holidays";
 import { googleCalendarFixture } from "./fixtures";
+import { getHolidayDates, type HolidayCountry } from "./holidays";
 import { sunTimes } from "./sun";
 
 // Mark dynamic so the renderer always re-evaluates "now" (caching of the actual

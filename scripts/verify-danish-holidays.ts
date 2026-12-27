@@ -2,7 +2,7 @@
  * Spot-checks Danish holiday rules via date-holidays (Store Bededag abolition, curated set).
  * Run: pnpm verify:danish-holidays
  */
-import { getHolidayDates } from "../app/(app)/recipes/screens/color-calendar/holidays";
+import { getHolidayDates } from "../app/(app)/recipes/screens/google-calendar/holidays";
 
 function assert(condition: boolean, message: string): void {
 	if (!condition) throw new Error(message);

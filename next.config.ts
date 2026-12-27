@@ -8,8 +8,6 @@ const serverExternalPackages = [
 	"date-holidays",
 	"date-holidays-parser",
 	"qrcode-generator",
-	"ical-expander",
-	"ical.js",
 ];
 
 const browserTracingIncludes: string[] = [];
